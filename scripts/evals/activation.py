@@ -37,6 +37,7 @@ def evaluate(browser, url, db, width, height, case):
                             service_workers='block', reduced_motion='reduce')
     page.set_default_timeout(12000)
     errors = []
+    page.on('response', lambda r: print('HTTP', r.status, r.url.split('?')[0], flush=True) if r.status >= 400 else None)
     page.on('pageerror', lambda error: errors.append(error.name))
     page.goto(url)
     def label(text):
@@ -67,6 +68,7 @@ def evaluate(browser, url, db, width, height, case):
         label('Dog').click()
         label('VERIFICAR').click()
         label('Tentar esta pergunta de novo').click()
+        label('Dog').wait_for(state='hidden')
     answer('Cat')
     answer('Water')
     label('Water,').click()
@@ -86,7 +88,22 @@ def evaluate(browser, url, db, width, height, case):
     page.get_by_label('Sair da atividade').first.click()
     resume = page.get_by_text('Continuar aprendendo').first
     check(above_fold(resume), 'resume hidden on map')
+    label('Missão de hoje').wait_for()
+    label('1/2').wait_for()
+    page.get_by_text('Conquistas, liga e desafio entre amigos').first.click()
+    label('Participar da liga').click()
+    label('Sair da liga').wait_for()
+    label('Criar convite').click()
+    label('Encerrar desafio para os dois').click()
+    label('Criar convite').wait_for()
+    check(page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'journey overflow')
+    page.get_by_label('Baú de tesouro').first.click()
+    page.get_by_text('+25 XP!', exact=False).first.wait_for()
     page.reload()
+    label('Missão de hoje').wait_for()
+    page.get_by_text('Conquistas, liga e desafio entre amigos').first.click()
+    label('Sair da liga').wait_for()
+    check(db.execute('SELECT count(*) FROM Reward WHERE userId=(SELECT id FROM User WHERE email=?)',(email,)).fetchone()[0]==1, 'chest reward missing')
     resume.click()
     label('Como se diz maçã?').wait_for()
     uid = db.execute('SELECT id FROM User WHERE email=?', (email,)).fetchone()[0]
@@ -102,7 +119,7 @@ def evaluate(browser, url, db, width, height, case):
     return dict(case=case, viewport=[width, height], signup_to_question_seconds=elapsed, passed=True)
 
 
-def main():
+def run_case(case):
     with tempfile.TemporaryDirectory() as folder, socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -132,8 +149,7 @@ def main():
                 db = sqlite3.connect(db_path)
                 browser = pw.chromium.launch(channel='chrome')
                 try:
-                    for case in CASES:
-                        print(json.dumps(evaluate(browser, url, db, *case)), flush=True)
+                    print(json.dumps(evaluate(browser, url, db, *case)), flush=True)
                 finally:
                     browser.close()
                     db.close()
@@ -143,4 +159,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    for case in CASES:
+        run_case(case)

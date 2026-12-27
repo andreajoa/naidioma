@@ -1,3 +1,5 @@
+import { guias } from './guias-br.js';
+import { calendar } from './study.js';
 import {
   CEFR_ORDER,
   LANGUAGE_LIST,
@@ -497,12 +499,64 @@ export async function buildDashboardSummary(window: DateWindow) {
   const started = new Set(eventsInWindow
     .filter(e => ['onboarding_language_picked', 'signup_started'].includes(e.eventType))
     .map(e => e.visitorId));
+  const signupTimes=new Map(newUsersInPeriod.map(u=>[u.id,Date.parse(u.createdAt)]));
+  const firstMinute=new Set<string>();
+  const lessonsStarted=new Map<string,Set<string>>();
+  const activeDays=new Set<string>();
+  const exposures=new Map<string,{variant:string;at:number}>();
+  for(const e of eventsInWindow){
+    if(['welcome_v1_a','welcome_v1_b'].includes(e.eventType))
+      exposures.set(e.visitorId,{variant:e.eventType.slice(-1),at:e.createdAt.getTime()});
+    if(!e.userId || !cohort.has(e.userId)) continue;
+    if(e.eventType==='lesson_started' && e.lessonId){
+      const ids=lessonsStarted.get(e.userId)??new Set<string>();
+      ids.add(e.lessonId);
+      lessonsStarted.set(e.userId,ids);
+    }
+    if(e.eventType==='exercise_answered'){
+      const delta=e.createdAt.getTime()-signupTimes.get(e.userId)!;
+      if(delta>=0 && delta<=60000) firstMinute.add(e.userId);
+      activeDays.add(e.userId+calendar(e.createdAt).day);
+    }
+  }
+  const experiments=['a','b'].map(variant=>{
+    const visitors=[...exposures.values()].filter(item=>item.variant===variant).length;
+    const converted=new Set(eventsInWindow.filter(e=>{
+      const seen=exposures.get(e.visitorId);
+      return e.eventType==='signup_completed' && seen?.variant===variant && seen.at<=e.createdAt.getTime();
+    }).map(e=>e.visitorId)).size;
+    return {variant,visitors,converted};
+  });
+  const endDay=calendar(new Date(Math.min(Date.now(),window.end.getTime()))).day;
+  const retention=[1,7].map(days=>{
+    let eligible=0,returned=0;
+    for(const [id,time] of signupTimes){
+      const target=new Date(Date.parse(calendar(new Date(time)).day)+days*86400000).toISOString().slice(0,10);
+      if(target>=endDay)continue;
+      eligible++;
+      if(activeDays.has(id+target))returned++;
+    }
+    return {days,eligible,returned};
+  });
+  const guideStats=guias.map(g=>{
+    const campaign=g.slug.split('/').pop();
+    const accounts=newUsersInPeriod.filter(u=>u.leadSource==='guias_br' && u.utmCampaign===campaign);
+    const visits=sessionsInWindow.filter(s=>s.entryPath==='/'+g.slug+'/');
+    return {
+      title:g.titulo, visits:visits.length,
+      search:visits.filter(s=>/(^|[.])(google[.]com([.]br)?|bing[.]com)$/.test(safeHostname(s.referrer||''))).length,
+      clicks:new Set(sessionsInWindow.filter(s=>s.utmSource==='guias_br' && s.utmCampaign===campaign).map(s=>s.visitorId)).size,
+      accounts:accounts.length, activated:accounts.filter(u=>completions.has(u.id)).length,
+    };
+  }).sort((a,b)=>b.activated-a.activated||b.clicks-a.clicks||b.visits-a.visits);
   const funnel = [
     { step: 'Visitantes únicos', count: uniqueVisitors },
     { step: 'Abriram cadastro', count: started.size },
     { step: 'Concluíram cadastro', count: cohort.size },
     { step: 'Abriram uma lição', count: eventUsers('lesson_started') },
     { step: 'Responderam a um exercício', count: eventUsers('exercise_answered') },
+    { step: 'Responderam em até 60 s do cadastro', count:firstMinute.size },
+    { step: 'Abriram duas lições distintas', count:[...lessonsStarted.values()].filter(ids=>ids.size>=2).length },
     { step: 'Concluíram a 1ª lição', count: completions.size },
     { step: 'Concluíram 3+ lições', count: [...completions.values()].filter(n => n >= 3).length },
     { step: 'Usaram Tutor IA / Voz', count: newUsersInPeriod.filter(u => u.aiTurnsTotal >= 1).length },
@@ -834,7 +888,7 @@ export async function buildDashboardSummary(window: DateWindow) {
   const acquisitionSources = countBy(
     [
       ...sessionsInWindow.map((s) => s.utmSource || (s.referrer ? safeHostname(s.referrer) : 'direto')),
-      ...enrichedUsers.map((u) => u.leadSource),
+
     ],
     'direto',
   );
@@ -998,7 +1052,7 @@ export async function buildDashboardSummary(window: DateWindow) {
       optInUsers,
       openFeedbackCount,
     },
-    funnel,
+    guideStats, experiments, retention, funnel,
     timeline,
     hourlyActivity: hourlyCounts,
     weekdayActivity: weekdayCounts,

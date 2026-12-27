@@ -689,8 +689,24 @@ export default function AdminDashboard() {
                     </h2>
                   </div>
                   <FunnelChart steps={summary.funnel} />
+                  <h3 className="font-bold">Voltaram a responder · dias completos em Brasília</h3>
+                  {summary.retention?.map(r=><p key={r.days}>Dia {r.days} · {r.returned} de {r.eligible} elegíveis</p>)}
+                  <h3 className="font-bold">Teste da abertura · cadastros por visitante exposto</h3>
+                  {summary.experiments?.map(r=><p key={r.variant}>{r.variant==='a'?'A · Uma palavra hoje':'B · Aprenda do zero'} · {r.converted} de {r.visitors}</p>)}
                 </div>
               </section>
+
+              {summary.guideStats && <details className="bg-white rounded-xl p-5 border-2 border-[#E5D8C8]">
+                <summary className="cursor-pointer font-bold">Guias do Brasil · da busca à primeira lição</summary>
+                <p className="text-sm py-3">Visitas podem incluir robôs. Busca conta referências do Google e do Bing. Entradas no app contam navegadores distintos com a campanha do guia.</p>
+                <div className="overflow-x-auto"><table className="w-full text-sm text-right">
+                  <thead><tr>{['Guia','Visitas','Busca','Entradas no app','Cadastros','Ativados'].map((h,i)=><th key={h} className={i?'p-2':'text-left'}>{h}</th>)}</tr></thead>
+                  <tbody>{summary.guideStats.map(g=><tr className="border-t" key={g.title}>
+                    <th className="text-left py-2">{g.title}</th>
+                    {[g.visits,g.search,g.clicks,g.accounts,g.activated].map((v,i)=><td key={i} className="p-2">{v}</td>)}
+                  </tr>)}</tbody>
+                </table></div>
+              </details>}
 
               {/* Recommendations + Top Cities + Top Languages */}
               <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">

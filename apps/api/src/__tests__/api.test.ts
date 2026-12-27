@@ -314,6 +314,9 @@ describe('NAidioma API Integration', () => {
     });
     expect(summaryRes.statusCode).toBe(200);
     const summary = summaryRes.json();
+    expect(summary.guideStats).toHaveLength(14);
+    expect(summary.retention.map((r:{days:number})=>r.days)).toEqual([1,7]);
+    expect(summary.experiments).toHaveLength(2);
     expect(summary.kpis.totalRegisteredUsers).toBeGreaterThanOrEqual(1);
     expect(summary.kpis.totalSessions).toBeGreaterThanOrEqual(1);
     expect(summary.topCities.some((c: { city: string }) => c.city === 'São Paulo' || c.city === 'Campina Grande')).toBe(true);
@@ -356,5 +359,51 @@ describe('NAidioma API Integration', () => {
     expect(csvUsersRes.statusCode).toBe(200);
     expect(csvUsersRes.body).toContain('Campina Grande');
     expect(csvUsersRes.body).toContain('nivel_cefr_ativo');
+  });
+
+  it('requires authentication and rejects premature rewards',async()=>{
+    expect((await app.inject({method:'GET',url:'/api/journey'})).statusCode).toBe(401);
+    for(const payload of [{action:'daily'},{action:'chest',key:'en-u1-chest-1'}]){
+      const r=await app.inject({method:'POST',url:'/api/journey',headers:{authorization:'Bearer '+authToken},payload});
+      expect(r.statusCode).toBe(403);
+    }
+  });
+  it('credits rewards once across concurrent requests and replay',async()=>{
+    const headers={authorization:'Bearer '+authToken};
+    const load=async()=> (await app.inject({method:'GET',url:'/api/journey',headers})).json();
+    for(let i=0;i<2;i++){
+      const res=await app.inject({method:'POST',url:'/api/lessons/en-u1-l0/complete',headers,payload:{accuracy:100,durationSeconds:25}});
+      expect(res.statusCode).toBe(200);
+    }
+    const start=await load();
+    expect(start.stamps).toBe(2);
+    expect(start.alias).toBeNull();
+    for(const payload of [{action:'daily'},{action:'chest',key:'en-u1-chest-1'}]){
+      const claim=async()=> (await app.inject({method:'POST',url:'/api/journey',headers,payload})).json().claimed;
+      expect((await Promise.all([claim(),claim()])).sort()).toEqual([false,true]);
+    }
+    const end=await load();
+    expect(end.xp).toBe(start.xp+40);
+    expect(end.shield).toBe(true);
+  });
+  it('uses opt-in aliases and single-use private invitations',async()=>{
+    const action=async(payload:Record<string,unknown>,token=authToken)=>app.inject({method:'POST',url:'/api/journey',headers:{authorization:'Bearer '+token},payload});
+    await action({action:'league',enabled:true});
+    await action({action:'invite'});
+    const load=async()=> (await app.inject({method:'GET',url:'/api/journey',headers:{authorization:'Bearer '+authToken}})).json();
+    const j=await load();
+    expect(j.ranking[0].name).toMatch(/^Tucano /);
+    expect(JSON.stringify(j)).not.toContain(testEmail);
+    const join={action:'join',code:j.duel.code};
+    expect((await action(join)).statusCode).toBe(409);
+    const email='guest-'+Date.now()+'@example.invalid';
+    try{
+      const guest=await app.inject({method:'POST',url:'/api/auth/register',payload:{email,password:'Password123!',displayName:'Visitante',activeLanguage:'en',marketingOptIn:false}});
+      expect(guest.statusCode).toBe(201);
+      expect((await action(join,guest.json().token)).statusCode).toBe(200);
+      expect((await load()).duel).toEqual({code:null,other:0});
+      await action({action:'leave'});
+      expect((await load()).duel).toBeNull();
+    }finally{await prisma.user.deleteMany({where:{email}})}
   });
 });

@@ -645,6 +645,8 @@ export function App() {
             <>
               {tab === 'learn' && (
                 <LearnView
+                  key={user.id}
+                  onXp={xpTotal=>setUser(prev=>prev?.id===user.id && prev.xpTotal<xpTotal ? {...prev,xpTotal}:prev)}
                   user={user}
                   pet={pet}
                   justCompletedLessonId={justCompletedLessonId}

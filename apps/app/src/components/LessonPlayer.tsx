@@ -129,6 +129,7 @@ export function LessonPlayer({
   const passingAccuracy = lesson.passingAccuracy ?? 80;
   const [showGrammarSheet, setShowGrammarSheet] = useState(false);
 
+  const [excluded,setExcluded]=useState<Record<string,string>>({});
   const [index, setIndex] = useState(0);
   const [petStepIndex, setPetStepIndex] = useState(0);
   const [isWalkingNext, setIsWalkingNext] = useState(false);
@@ -190,13 +191,14 @@ export function LessonPlayer({
     if (!checked) return;
     trackTelemetryEvent('exercise_answered', {
       language, lessonId: lesson.id, screen: 'lesson', valueNum: index + 1,
-      meta: { correct: checked.correct, seconds: Math.round((Date.now() - startedAtRef.current) / 1000) },
+      meta: { exerciseId:lesson.exercises[index]?.id??null, assisted:!!excluded[lesson.exercises[index]?.id??""], correct: checked.correct, seconds: Math.round((Date.now() - startedAtRef.current) / 1000) },
     });
     const timer = setTimeout(() => feedbackRef.current?.scrollIntoView({ block: 'nearest' }), 80);
     return () => clearTimeout(timer);
   }, [checked, index, language, lesson.id]);
 
   const exercise: Exercise | undefined = lesson.exercises[index];
+  const choices=exercise?.options?.filter(o=>o.id!==excluded[exercise.id]);
   const totalSteps = lesson.exercises.length;
   const petTrackPercent =
     totalSteps <= 1 ? 50 : Math.min(100, Math.round((petStepIndex / totalSteps) * 100));
@@ -764,6 +766,7 @@ export function LessonPlayer({
 
   function handleRestartWholeLesson() {
     playTapSound();
+    setExcluded({});
     setIndex(0);
     setPetStepIndex(0);
     setCombo(0);
@@ -981,8 +984,8 @@ export function LessonPlayer({
       : currentPetMood === 'happy'
         ? `${pet.name} ficou muito feliz! 😊`
         : currentPetMood === 'sad'
-          ? `${pet.name} ficou tristinho 🥺 — veja o erro abaixo!`
-          : `${pet.name} torcendo por você!`;
+          ? 'Vamos tentar juntos? Confira a explicação.'
+          : excluded[exercise.id] ? 'Tirei uma opção. Tente outra vez!' : `${pet.name} torcendo por você!`;
 
   const badgeText: Record<Exercise['type'], string> = {
     picture_choice: 'Escolha a Figura 🖼️',
@@ -1220,7 +1223,7 @@ export function LessonPlayer({
             {/* 1. PICTURE CHOICE */}
             {exercise.type === 'picture_choice' && exercise.options && (
               <div className="picture-grid grid grid-cols-2 gap-3">
-                {exercise.options.map((opt) => {
+                {choices!.map((opt) => {
                   const chosen = selectedOption === opt.id;
                   const isRight = checked && opt.id === exercise.correctOptionId;
                   const isWrongChosen = checked && chosen && !isRight;
@@ -1399,7 +1402,7 @@ export function LessonPlayer({
             {/* 4. MÚLTIPLA ESCOLHA 3D COM MARCAÇÃO NÍTIDA DE CERTA / ERRADA */}
             {exercise.options && exercise.type !== 'picture_choice' && (
               <div className="space-y-2.5">
-                {exercise.options.map((opt, optIdx) => {
+                {choices!.map((opt, optIdx) => {
                   const chosen = selectedOption === opt.id;
                   const isRight = checked && opt.id === exercise.correctOptionId;
                   const isWrongChosen = checked && chosen && !isRight;
@@ -2035,6 +2038,9 @@ export function LessonPlayer({
               setMissedItems(items => items.filter(item => item.exerciseId !== exercise.id));
               resetQuestionState();
               window.scrollTo(0, 0);
+              if (!isExam && selectedOption && exercise.correctOptionId && selectedOption!==exercise.correctOptionId && (exercise.options?.length??0)>2) {
+                setExcluded(prev=>({...prev,[exercise.id]:selectedOption}));
+              }
               trackTelemetryEvent('exercise_retry', { language, lessonId: lesson.id, valueNum: index + 1 });
             }}>Tentar esta pergunta de novo</button>
         )}

@@ -1,3 +1,4 @@
+import {useJourney,JourneyPanel} from './Journey';
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
@@ -45,6 +46,7 @@ import { ReminderCard } from './ReminderCard';
 
 interface LearnViewProps {
   user: UserProfile;
+  onXp:(xp:number)=>void;
   pet: PetProfile;
   justCompletedLessonId: string | null;
   onClearJustCompleted: () => void;
@@ -99,21 +101,8 @@ const UNIT_THEMES: UnitTheme[] = [
 
 const WINDING_OFFSETS = [0, -56, -74, -40, 14, 62, 74, 34];
 
-const CHESTS_STORAGE_KEY = 'naidioma_opened_chests_v1';
-
-function readOpenedChests(): Record<string, boolean> {
-  if (typeof window === 'undefined') return {};
-  try {
-    return JSON.parse(window.localStorage.getItem(CHESTS_STORAGE_KEY) || '{}') as Record<
-      string,
-      boolean
-    >;
-  } catch {
-    return {};
-  }
-}
-
 export function LearnView({
+  onXp,
   user,
   pet,
   justCompletedLessonId,
@@ -131,9 +120,7 @@ export function LearnView({
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
   const [selectedCefr, setSelectedCefr] = useState<CefrLevel | null>(null);
   const [guideUnit, setGuideUnit] = useState<Unit | null>(null);
-  const [openedChests, setOpenedChests] = useState<Record<string, boolean>>(() =>
-    readOpenedChests(),
-  );
+  const journey=useJourney(onXp);
   const [chestCelebration, setChestCelebration] = useState<string | null>(null);
   const [petWalkingOnPath, setPetWalkingOnPath] = useState(false);
   const [petArrivedCheer, setPetArrivedCheer] = useState(false);
@@ -216,23 +203,12 @@ export function LearnView({
     activeStudyLessons[0] ??
     null;
 
-  const dailyGoalXp = Math.max(30, user.dailyGoalMinutes * 5);
   const completedCount = Object.keys(completedMap).length;
-  const dailyPct = Math.min(
-    100,
-    Math.round(((completedCount * 40 + (user.xpTotal % dailyGoalXp)) / dailyGoalXp) * 100),
-  );
-
-  function handleOpenChest(chestId: string) {
+  const dailyPct = journey.data ? Math.min(100,journey.data.stamps/journey.data.goal*100) : 0;
+  async function handleOpenChest(chestId:string) {
+    if (!await journey.run('chest',{key:chestId})) return;
     void hapticSuccess();
     playChestOpenSound();
-    const updated = { ...openedChests, [chestId]: true };
-    setOpenedChests(updated);
-    try {
-      window.localStorage.setItem(CHESTS_STORAGE_KEY, JSON.stringify(updated));
-    } catch {
-      // ignore storage full
-    }
     setChestCelebration(chestId);
     setTimeout(() => setChestCelebration(null), 2600);
   }
@@ -279,6 +255,7 @@ export function LearnView({
             </button>
           </section>
         )}
+        <JourneyPanel state={journey} pet={pet}/>
         {/* BANNER INTERATIVO DO BICHINHO NO TOPO */}
         <button
           type="button"
@@ -570,7 +547,7 @@ export function LearnView({
                   pathItems.push({
                     kind: 'chest',
                     id: `${unit.id}-chest-1`,
-                    unlocked: Boolean(completedMap[lesson.id]),
+                    unlocked: (completedMap[lesson.id]?.bestAccuracy ?? 0) >= LESSON_MASTERY_THRESHOLD,
                   });
                 }
               });
@@ -631,7 +608,7 @@ export function LearnView({
                       const showCompanionHere = stepIdx === companionRowIndex;
 
                       if (item.kind === 'chest') {
-                        const isOpen = Boolean(openedChests[item.id]);
+                        const isOpen = journey.data?.opened.includes(item.id) ?? false;
                         const isCelebrating = chestCelebration === item.id;
                         return (
                           <div key={item.id} className="relative flex items-center justify-center w-full">
@@ -639,7 +616,7 @@ export function LearnView({
                               <ConfettiBurst active={isCelebrating} />
                               {isCelebrating && (
                                 <div className="absolute -top-11 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1 rounded-full bg-[var(--na-gold)] text-[#4a2e00] text-xs font-extrabold shadow-sm z-20">
-                                  +25 peças mágicas! 🧩✨
+                                  +25 XP! ✨
                                 </div>
                               )}
                               <button
@@ -652,6 +629,8 @@ export function LearnView({
                                   }
                                 }}
                                 aria-label="Baú de tesouro"
+                                aria-pressed={isOpen}
+                                disabled={!journey.data || journey.busy || isOpen || !item.unlocked}
                                 className={`duo-path-node ${
                                   item.unlocked && !isOpen ? 'animate-na-chest' : ''
                                 }`}
@@ -1111,12 +1090,12 @@ export function LearnView({
             <PuzzleMascot mood={dailyPct >= 100 ? 'celebrate' : 'happy'} size={62} />
             <div className="flex-1 space-y-1.5">
               <div className="text-xs font-extrabold text-[var(--na-ink)]">
-                Junte {dailyGoalXp} Peças 🧩 hoje!
+                {journey.data ? journey.data.stamps+' de '+journey.data.goal+' pontos hoje' : 'Missão diária'}
               </div>
               <div className="h-4 rounded-full bg-[var(--na-sand)] overflow-hidden p-0.5">
                 <div
                   className="h-full rounded-full bg-[var(--na-gold)] transition-all duration-500"
-                  style={{ width: `${Math.max(12, dailyPct)}%` }}
+                  style={{ width: `${dailyPct}%` }}
                 />
               </div>
             </div>

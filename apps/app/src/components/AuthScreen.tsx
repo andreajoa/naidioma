@@ -56,11 +56,17 @@ function readUrlMarketingParams(): { leadSource: string; utmCampaign?: string } 
 
 export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [step, setStep] = useState<AuthStep>('welcome');
+  const [variant]=useState(()=>getVisitorId().slice(-1).match(/[02468ace]/i)?'a':'b');
   const guideEntry = useRef(false);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const code = ORDERED_LANGUAGES.find(lang => lang === params.get('idioma'));
-    if (!code || guideEntry.current || params.get('utm_source') !== 'guias_br') return;
+    if(guideEntry.current)return;
+    if (!code || params.get('utm_source') !== 'guias_br') {
+      guideEntry.current=true;
+      trackTelemetryEvent('welcome_v1_'+variant);
+      return;
+    }
     guideEntry.current = true;
     setSelectedLang(code);
     setStep('register');
@@ -187,7 +193,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             </div>
 
             <h1 className="font-display text-balance text-[30px] sm:text-[44px] leading-[1.2] text-[#453D42]">
-              Uma palavra hoje. Uma conversa amanhã.
+              {variant==='a'?'Uma palavra hoje. Uma conversa amanhã.':'Aprenda do zero, uma palavra por vez.'}
             </h1>
 
             <p className="text-sm sm:text-[15px] font-semibold text-[#6C646B] leading-relaxed max-w-[400px]">

@@ -1,3 +1,4 @@
+import { calendar, advance } from '../services/study.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -27,14 +28,6 @@ const ReviewSubmitSchema = z.object({
   language: LanguageCodeSchema,
   rating: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
 });
-
-function todayDateKey(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function yesterdayDateKey(): string {
-  return new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-}
 
 export async function registerCourseRoutes(app: FastifyInstance) {
   app.get('/api/courses', async (req) => {
@@ -172,52 +165,68 @@ export async function registerCourseRoutes(app: FastifyInstance) {
     const passedExam = !lesson.isLevelExam || accuracy >= passingAccuracy;
     const xpGained = Math.max(15, Math.round((lesson.xpReward * Math.max(50, accuracy)) / 100));
 
-    const existing = await prisma.lessonProgress.findUnique({
-      where: { userId_lessonId: { userId: user.id, lessonId } },
-    });
+    const updatedUser = await prisma.$transaction(async tx => {
+      const existing = await tx.lessonProgress.findUnique({
+        where: { userId_lessonId: { userId: user.id, lessonId } },
+      });
 
-    await prisma.lessonProgress.upsert({
-      where: { userId_lessonId: { userId: user.id, lessonId } },
-      create: {
-        userId: user.id,
-        language,
-        lessonId,
-        bestAccuracy: accuracy,
-        lastAccuracy: accuracy,
-        xpEarned: xpGained,
-        completedCount: 1,
-        totalDurationSeconds: safeDuration,
-        lastDurationSeconds: safeDuration,
-      },
-      update: {
-        bestAccuracy: Math.max(existing?.bestAccuracy ?? 0, accuracy),
-        lastAccuracy: accuracy,
-        xpEarned: (existing?.xpEarned ?? 0) + xpGained,
-        completedCount: { increment: 1 },
-        totalDurationSeconds: { increment: safeDuration },
-        lastDurationSeconds: safeDuration,
-        completedAt: new Date(),
-      },
-    });
+      await tx.lessonProgress.upsert({
+        where: { userId_lessonId: { userId: user.id, lessonId } },
+        create: {
+          userId: user.id,
+          language,
+          lessonId,
+          bestAccuracy: accuracy,
+          lastAccuracy: accuracy,
+          xpEarned: xpGained,
+          completedCount: 1,
+          totalDurationSeconds: safeDuration,
+          lastDurationSeconds: safeDuration,
+        },
+        update: {
+          bestAccuracy: Math.max(existing?.bestAccuracy ?? 0, accuracy),
+          lastAccuracy: accuracy,
+          xpEarned: (existing?.xpEarned ?? 0) + xpGained,
+          completedCount: { increment: 1 },
+          totalDurationSeconds: { increment: safeDuration },
+          lastDurationSeconds: safeDuration,
+          completedAt: new Date(),
+        },
+      });
 
-    // Update streak & activity timestamp
-    const today = todayDateKey();
-    const yesterday = yesterdayDateKey();
-    let streakDays = user.streakDays;
-    if (user.lastStudyDate !== today) {
-      streakDays = user.lastStudyDate === yesterday ? user.streakDays + 1 : 1;
-    }
-    const longestStreak = Math.max(user.longestStreak, streakDays);
+      const now = new Date();
+      const profile = await tx.user.findUniqueOrThrow({where:{id:user.id}});
+      const date = calendar(now,profile.timezone || undefined);
+      const streak = advance(profile.lastStudyDate,profile.streakDays,profile.streakShield,date);
+      if (accuracy >= (lesson.isLevelExam ? passingAccuracy : LESSON_MASTERY_THRESHOLD)) {
+        const stamp = {userId:user.id, day:date.day, lessonId};
+        await tx.studyStamp.upsert({where:{userId_day_lessonId:stamp},create:{...stamp,week:calendar(now).week},update:{}});
+      }
+      const updated = await tx.user.update({
+        where: {id:user.id},
+        data:{xpTotal:{increment:xpGained},...streak,longestStreak:Math.max(profile.longestStreak,streak.streakDays),
+          lastStudyDate:date.day,lastActiveAt:now},
+      });
+      // Update 5-dimension skill scores
+      const currentSkill = await tx.skillScore.findUnique({
+        where: { userId_language: { userId: user.id, language } },
+      });
+      const bump = accuracy >= 80 ? 8 : 5;
+      const nextSkill = {
+        speaking: Math.min(100, (currentSkill?.speaking ?? 10) + (lesson.focusSkill === 'speaking' ? bump : 3)),
+        listening: Math.min(100, (currentSkill?.listening ?? 10) + (lesson.focusSkill === 'listening' ? bump : 3)),
+        reading: Math.min(100, (currentSkill?.reading ?? 10) + (lesson.focusSkill === 'reading' ? bump : 2)),
+        writing: Math.min(100, (currentSkill?.writing ?? 10) + (lesson.focusSkill === 'writing' ? bump : 2)),
+        vocabulary: Math.min(100, (currentSkill?.vocabulary ?? 10) + (lesson.focusSkill === 'vocabulary' ? bump : 4)),
+      };
 
-    const updatedUser = await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        xpTotal: { increment: xpGained },
-        streakDays,
-        longestStreak,
-        lastStudyDate: today,
-        lastActiveAt: new Date(),
-      },
+      await tx.skillScore.upsert({
+        where: { userId_language: { userId: user.id, language } },
+        create: { userId: user.id, language, ...nextSkill },
+        update: nextSkill,
+      });
+
+      return {...updated, nextSkill};
     });
 
     void prisma.analyticsEvent
@@ -242,30 +251,11 @@ export async function registerCourseRoutes(app: FastifyInstance) {
       })
       .catch(() => {});
 
-    // Update 5-dimension skill scores
-    const currentSkill = await prisma.skillScore.findUnique({
-      where: { userId_language: { userId: user.id, language } },
-    });
-    const bump = accuracy >= 80 ? 8 : 5;
-    const nextSkill = {
-      speaking: Math.min(100, (currentSkill?.speaking ?? 10) + (lesson.focusSkill === 'speaking' ? bump : 3)),
-      listening: Math.min(100, (currentSkill?.listening ?? 10) + (lesson.focusSkill === 'listening' ? bump : 3)),
-      reading: Math.min(100, (currentSkill?.reading ?? 10) + (lesson.focusSkill === 'reading' ? bump : 2)),
-      writing: Math.min(100, (currentSkill?.writing ?? 10) + (lesson.focusSkill === 'writing' ? bump : 2)),
-      vocabulary: Math.min(100, (currentSkill?.vocabulary ?? 10) + (lesson.focusSkill === 'vocabulary' ? bump : 4)),
-    };
-
-    await prisma.skillScore.upsert({
-      where: { userId_language: { userId: user.id, language } },
-      create: { userId: user.id, language, ...nextSkill },
-      update: nextSkill,
-    });
-
     return {
       xpGained,
       streakDays: updatedUser.streakDays,
       xpTotal: updatedUser.xpTotal,
-      skills: nextSkill,
+      skills: updatedUser.nextSkill,
       levelExam: lesson.isLevelExam
         ? {
             cefr: lesson.cefr,

@@ -1,3 +1,4 @@
+import { registerJourney } from './routes/journey.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -181,6 +182,7 @@ export async function buildServer() {
   await registerAdminDashboardRoutes(app);
   await registerTelemetryRoutes(app);
   await registerPushRoutes(app);
+  await registerJourney(app);
   await registerSeoRoutes(app);
 
   // Unified NexaCloud production hosting: serve compiled Web App / PWA on same port

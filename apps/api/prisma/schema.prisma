@@ -71,6 +71,12 @@ model User {
   pushSubscriptions     PushSubscription[]
   visitorSessions       VisitorSession[]
   analyticsEvents       AnalyticsEvent[]
+  studyDays             StudyStamp[]
+  rewards               Reward[]
+  streakShield          Boolean @default(false)
+  leagueAlias           String?
+  invites               StudyDuel[] @relation("host")
+  matches               StudyDuel[] @relation("guest")
 
   @@index([marketingOptIn, activeLanguage])
   @@index([leadSource, createdAt])
@@ -303,4 +309,32 @@ model AdminAuditLog {
 
   @@index([createdAt])
   @@index([action, createdAt])
+}
+
+model StudyStamp {
+  userId   String
+  lessonId String
+  day      String
+  week     String
+  user     User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, day, lessonId])
+  @@index([week, userId])
+}
+
+model Reward {
+  userId String
+  key    String
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, key])
+}
+
+model StudyDuel {
+  code    String @id
+  week    String
+  hostId  String
+  guestId String?
+  host    User @relation("host", fields: [hostId], references: [id], onDelete: Cascade)
+  guest   User? @relation("guest", fields: [guestId], references: [id], onDelete: Cascade)
+  @@unique([hostId, week])
+  @@unique([guestId, week])
 }

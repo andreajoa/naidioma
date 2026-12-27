@@ -148,6 +148,9 @@ export interface AdminDashboardSummary {
     optInUsers: number;
     openFeedbackCount: number;
   };
+  guideStats?:Array<{title:string;visits:number;search:number;clicks:number;accounts:number;activated:number}>;
+  experiments?:Array<{variant:string;visitors:number;converted:number}>;
+  retention?:Array<{days:number;eligible:number;returned:number}>;
   funnel: Array<{ step: string; count: number; pct: number }>;
   timeline: Array<{
     date: string;
@@ -523,6 +526,8 @@ export async function syncOfflineQueueNow(): Promise<number> {
 }
 
 export const api = {
+  journey: () => request<import('../components/Journey').Journey>('/api/journey'),
+  journeyAction: (body: Record<string,string|boolean>) => request<{claimed?:boolean}>('/api/journey',{method:'POST',body:JSON.stringify(body)}),
   getVersion: () => request<AppVersionResponse>('/api/app/version'),
 
   register: async (payload: {

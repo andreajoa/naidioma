@@ -1,3 +1,4 @@
+import { reminder } from './study.js';
 import { generateVAPIDKeys, sendNotification, setVapidDetails } from 'web-push';
 import { LANGUAGES, type LanguageCode } from '@naidioma/shared';
 import { config } from '../lib/config.js';
@@ -55,49 +56,6 @@ function applyVapidDetails(keys: VapidKeys) {
   setVapidDetails(`mailto:${contactEmail}`, keys.publicKey, keys.privateKey);
 }
 
-const MOTIVATIONAL_REMINDERS: Array<
-  (ctx: { petName: string; langName: string; streakDays: number; childName: string }) => {
-    title: string;
-    body: string;
-  }
-> = [
-  ({ petName, langName }) => ({
-    title: `🦕 Roooar! ${petName} e o Dino estão te esperando!`,
-    body: `Que tal brincar 3 minutinhos de ${langName} hoje e encaixar novas Peças 🧩? Você consegue!`,
-  }),
-  ({ petName, langName, childName }) => ({
-    title: `🧩 ${childName}, seu superpoder de ${langName} está chamando!`,
-    body: `Vem dar um passeio na trilha com ${petName}! Cada pecinha deixa seu cérebro ainda mais incrível!`,
-  }),
-  ({ petName, langName }) => ({
-    title: `🌟 Missão Dinossauro liberada em ${langName}!`,
-    body: `O Dino e ${petName} guardaram um desafio super legal para você hoje. Bora jogar? 🦕`,
-  }),
-  ({ petName, langName, streakDays }) => ({
-    title:
-      streakDays > 0
-        ? `⚡ ${streakDays} dias no Ritmo de Foco! Bora continuar?`
-        : `⚡ Hora de brilhar no seu ritmo!`,
-    body: `Sem pressa e sem medo de errar: 3 minutinhos de ${langName} já deixam ${petName} pulando de alegria! 💖`,
-  }),
-  ({ petName, langName }) => ({
-    title: `💖 ${petName} quer dar um pulo de alegria!`,
-    body: `Vem encaixar só 1 pecinha de ${langName} hoje — você já está ficando fera nisso! 🧩`,
-  }),
-  ({ petName, langName }) => ({
-    title: `🦕 Pequenos passos fazem grandes campeões!`,
-    body: `${petName} está prontinho para andar até a próxima atividade de ${langName} com você! 🐾`,
-  }),
-  ({ petName, langName }) => ({
-    title: `🚀 Rumo à próxima estrela em ${langName}!`,
-    body: `O Dino preparou sons e figurinhas divertidas para você e ${petName} brincarem hoje!`,
-  }),
-  ({ petName, langName, childName }) => ({
-    title: `🌈 Oi ${childName}! Hora da nossa aventura de ${langName}!`,
-    body: `Só 3 minutinhos no seu tempo para deixar ${petName} super feliz e ganhar mais Peças 🧩!`,
-  }),
-];
-
 function getLocalDateAndHour(now: Date, timezoneOffsetHours: number): { dateKey: string; hour: number } {
   const shifted = new Date(now.getTime() + timezoneOffsetHours * 3600 * 1000);
   const year = shifted.getUTCFullYear();
@@ -151,7 +109,9 @@ export async function sendDailyStudyReminders(): Promise<{
     include: {
       user: {
         select: {
-          displayName: true,
+          _count: {select:{lessonProgress:true}},
+          analyticsEvents:{where:{eventType:{in:['lesson_started','lesson_abandoned','lesson_completed','exam_passed','exam_failed']}},
+            orderBy:{createdAt:'desc'},take:1,select:{eventType:true}},
           activeLanguage: true,
           streakDays: true,
           lastStudyDate: true,
@@ -174,18 +134,19 @@ export async function sendDailyStudyReminders(): Promise<{
       continue;
     }
     if (sub.lastSentDate === dateKey) continue;
-    if (hour < sub.reminderHour) continue;
+    if (hour !== sub.reminderHour) continue;
+    // Claim once across devices and concurrent cron calls.
+    const reserved=await prisma.pushSubscription.updateMany({
+      where:{userId:sub.userId,active:true,OR:[{lastSentDate:null},{lastSentDate:{lt:dateKey}}]},
+      data:{lastSentDate:dateKey},
+    });
+    if (!reserved.count) continue;
 
     const langCode = (sub.user.activeLanguage as LanguageCode) || 'ko';
     const langName = LANGUAGES[langCode]?.namePt.split(' ')[0] ?? 'Idiomas';
-    const childName = sub.user.displayName.split(' ')[0] || 'Campeão';
-    const dayIndex = (now.getUTCDate() + i) % MOTIVATIONAL_REMINDERS.length;
-    const msg = MOTIVATIONAL_REMINDERS[dayIndex]!({
-      petName: sub.petName || 'Puzinho',
-      langName,
-      streakDays: sub.user.streakDays,
-      childName,
-    });
+    const days=sub.user.lastStudyDate ? (Date.parse(dateKey)-Date.parse(sub.user.lastStudyDate))/86400000 : null;
+    const interrupted=['lesson_started','lesson_abandoned'].includes(sub.user.analyticsEvents[0]?.eventType??'');
+    const msg={title:'NAidioma · '+langName,body:reminder(days,sub.user._count.lessonProgress,interrupted,sub.user.streakDays)};
 
     const result = await sendPushNotificationToSubscription(sub, {
       ...msg,
@@ -195,10 +156,6 @@ export async function sendDailyStudyReminders(): Promise<{
 
     if (result.sent) {
       sent++;
-      await prisma.pushSubscription.update({
-        where: { id: sub.id },
-        data: { lastSentDate: dateKey },
-      });
     } else if (result.expired) {
       expiredCleaned++;
     }
