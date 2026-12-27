@@ -37,7 +37,7 @@ def evaluate(browser, url, db, width, height, case):
                             service_workers='block', reduced_motion='reduce')
     page.set_default_timeout(12000)
     errors = []
-    page.on('response', lambda r: print('HTTP', r.status, r.url.split('?')[0], flush=True) if r.status >= 400 else None)
+    page.on('response', lambda r: errors.append(f'{r.status} {r.url.split("?")[0]}') if r.status == 429 else None)
     page.on('pageerror', lambda error: errors.append(error.name))
     page.goto(url)
     def label(text):
@@ -119,7 +119,7 @@ def evaluate(browser, url, db, width, height, case):
     return dict(case=case, viewport=[width, height], signup_to_question_seconds=elapsed, passed=True)
 
 
-def run_case(case):
+def main():
     with tempfile.TemporaryDirectory() as folder, socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -149,7 +149,8 @@ def run_case(case):
                 db = sqlite3.connect(db_path)
                 browser = pw.chromium.launch(channel='chrome')
                 try:
-                    print(json.dumps(evaluate(browser, url, db, *case)), flush=True)
+                    for case in CASES:
+                        print(json.dumps(evaluate(browser, url, db, *case)), flush=True)
                 finally:
                     browser.close()
                     db.close()
@@ -159,5 +160,4 @@ def run_case(case):
 
 
 if __name__ == '__main__':
-    for case in CASES:
-        run_case(case)
+    main()

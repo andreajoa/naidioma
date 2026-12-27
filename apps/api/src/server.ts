@@ -87,6 +87,14 @@ export async function buildServer() {
   });
 
   await app.register(rateLimit, {
+    // Static resources and analytics must not consume the study API budget on shared networks.
+    keyGenerator: (req) => {
+      const route = req.routeOptions.url ?? '';
+      const bucket = route.startsWith('/api/telemetry/') ? 'events'
+        : route.startsWith('/api/') ? 'api'
+        : route.startsWith('/assets/') ? 'assets' : 'web';
+      return req.ip + ':' + bucket;
+    },
     max: 180,
     timeWindow: '1 minute',
   });

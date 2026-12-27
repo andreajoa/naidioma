@@ -17,4 +17,4 @@ No Google Search Console e Bing Webmaster Tools filtre o país Brasil. Compare c
 
 O registro diário começa com a implantação. O histórico da trilha continua valendo para os baús e as medalhas. A missão é de uma a três lições diferentes de acordo com a meta de minutos. A semana começa na segunda-feira em Brasília. O horário do lembrete é o escolhido na assinatura push. A reserva do envio evita repetição mesmo em caso de falha do provedor.
 
-Rode pnpm build e python3 scripts/evals/activation.py com Playwright e Chrome. Cada caso usa seu próprio servidor e SQLite temporário. Para pnpm test, use DATABASE_URL apontando para uma base descartável já preparada com prisma db push e NODE_ENV=test. Os testes de integração alteram dados de administração nessa base.
+Rode pnpm build e python3 scripts/evals/activation.py com Playwright e Chrome. Os três casos compartilham um servidor e um SQLite temporário para detectar limites de requisições em redes compartilhadas. Para pnpm test, use DATABASE_URL apontando para uma base descartável já preparada com prisma db push e NODE_ENV=test. Os testes de integração alteram dados de administração nessa base.

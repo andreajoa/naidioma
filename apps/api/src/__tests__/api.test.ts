@@ -406,4 +406,13 @@ describe('NAidioma API Integration', () => {
       expect((await load()).duel).toBeNull();
     }finally{await prisma.user.deleteMany({where:{email}})}
   });
+
+  it('keeps study available when telemetry reaches its own limit',async()=>{
+    const remoteAddress='192.0.2.8';
+    const post=()=>app.inject({remoteAddress,method:'POST',url:'/api/telemetry/event',payload:{}});
+    for(let i=0;i<180;i++) expect((await post()).statusCode).toBe(400);
+    expect((await post()).statusCode).toBe(429);
+    const res=await app.inject({remoteAddress,method:'GET',url:'/api/journey',headers:{authorization:'Bearer '+authToken}});
+    expect(res.statusCode).toBe(200);
+  });
 });
