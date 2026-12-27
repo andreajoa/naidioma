@@ -266,6 +266,19 @@ export function LearnView({
     <div className="max-w-5xl mx-auto flex flex-col lg:flex-row gap-8 items-start pb-12">
       {/* COLUNA CENTRAL: SELETOR DE NÍVEIS CEFR (A1 -> C2) + TRILHA COMPLETA + PROVA DE PASSAGEM */}
       <div className="flex-1 w-full max-w-[560px] mx-auto space-y-6">
+        {activeLevel.unlocked && nextLesson && !nextLesson.isLevelExam && (
+          <section className="next-mission">
+            <div className="flex justify-between items-center gap-2 text-xs font-extrabold">
+              <span>{activeLevel.cefr} · {nextLesson.exercises.length} desafios</span>
+              <span>{nextLesson.durationMinutes} min</span>
+            </div>
+            <h2 className="font-display text-2xl mt-3">{nextLesson.titlePt}</h2>
+            <p className="text-sm mt-1">{nextLesson.subtitlePt}</p>
+            <button className="duo-btn-white text-[var(--na-wine-deep)] w-full mt-4" onClick={() => onStartLesson(nextLesson)}>
+              {completedMap[nextLesson.id] ? 'Tentar de novo' : completedCount ? 'Continuar aprendendo' : 'Começar a primeira lição'} →
+            </button>
+          </section>
+        )}
         {/* BANNER INTERATIVO DO BICHINHO NO TOPO */}
         <button
           type="button"
@@ -434,7 +447,7 @@ export function LearnView({
 
         {/* Aviso Motivacional Diário na Tela (mobile) */}
         <div className="lg:hidden">
-          <ReminderCard petName={pet.name} compact />
+          {completedCount > 0 && <ReminderCard petName={pet.name} compact />}
         </div>
 
         {/* CASO O NÍVEL SELECIONADO AINDA ESTEJA BLOQUEADO: EXIGE PROVAR DOMÍNIO DO NÍVEL ANTERIOR! */}
@@ -783,7 +796,7 @@ export function LearnView({
                                 className="animate-na-callout absolute -top-12 left-1/2 z-20 px-4 py-1.5 rounded-2xl bg-white border-2 shadow-sm text-xs font-extrabold uppercase tracking-wider whitespace-nowrap"
                                 style={{ borderColor: theme.bg, color: theme.bg }}
                               >
-                                COMEÇAR!
+                                <button type="button" onClick={() => onStartLesson(lesson)}>COMEÇAR!</button>
                                 <span
                                   className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3 h-3 bg-white border-r-2 border-b-2 rotate-45"
                                   style={{ borderColor: theme.bg }}
@@ -806,6 +819,10 @@ export function LearnView({
                                 onClick={() => {
                                   void hapticTap();
                                   playTapSound();
+                                  if (isCurrent) {
+                                    onStartLesson(lesson);
+                                    return;
+                                  }
                                   setSelectedLessonId((prev) => (prev === lesson.id ? null : lesson.id));
                                 }}
                                 aria-label={lesson.titlePt}
@@ -842,6 +859,8 @@ export function LearnView({
 
                           {isSelected && (
                             <motion.div
+                              onAnimationComplete={() => document.getElementById('lesson-preview')?.scrollIntoView({ block: 'center' })}
+                              id="lesson-preview"
                               initial={{ opacity: 0, y: -6, scale: 0.96 }}
                               animate={{ opacity: 1, y: 0, scale: 1 }}
                               className="mt-3 w-full max-w-[330px] rounded-[22px] p-4 text-white border-2 border-b-[6px] shadow-lg z-20 space-y-3"
@@ -1078,7 +1097,7 @@ export function LearnView({
         </div>
 
         {/* Card Lembretes Diários Motivacionais com o Dino */}
-        <ReminderCard petName={pet.name} compact />
+        {completedCount > 0 && <ReminderCard petName={pet.name} compact />}
 
         {/* Card Foco Diário */}
         <div className="duo-card p-5 space-y-3">

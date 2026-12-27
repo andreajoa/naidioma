@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowsClockwise,
   Brain,
@@ -117,19 +117,38 @@ export function App() {
     });
   }, [onDashboardRoute, user, activeLesson, tab, pwaInstall.isStandalone, calmMode, soundOn]);
 
-  const loadCourseAndMeta = useCallback(async (lang: LanguageCode) => {
+  const courseRequest = useRef(0);
+  const [courseError, setCourseError] = useState(false);
+  const [openingFirst, setOpeningFirst] = useState(false);
+  function startLesson(lesson: Lesson, language: LanguageCode, source: string) {
+    trackTelemetryEvent('lesson_started', {
+      language, cefr: lesson.cefr, lessonId: lesson.id, screen: 'lesson', meta: { source },
+    });
+    setJustCompletedLessonId(null);
+    setActiveLesson(lesson);
+    window.scrollTo(0, 0);
+  }
+
+  const loadCourseAndMeta = useCallback(async (lang: LanguageCode, first = false) => {
+    const request = ++courseRequest.current;
+    setCourseError(false);
     setLoadingCourse(true);
     try {
-      const [detail, bill, ver] = await Promise.all([
-        api.getCourseDetail(lang),
-        api.getBillingStatus().catch(() => null),
-        api.getVersion().catch(() => null),
-      ]);
+      void api.getBillingStatus().then(b => { if (request === courseRequest.current) setBilling(b); }).catch(() => {});
+      void api.getVersion().then(v => { if (request === courseRequest.current) setVersionInfo(v); }).catch(() => {});
+      const detail = await api.getCourseDetail(lang);
+      if (request !== courseRequest.current) return;
       setCourseDetail(detail);
-      if (bill) setBilling(bill);
-      if (ver) setVersionInfo(ver);
+      if (first) {
+        const lesson = detail.course.units.flatMap(unit => unit.lessons)
+          .find(item => !item.isLevelExam && item.exercises.length);
+        if (lesson) startLesson(lesson, lang, 'signup');
+        setOpeningFirst(false);
+      }
+    } catch {
+      if (request === courseRequest.current) setCourseError(true);
     } finally {
-      setLoadingCourse(false);
+      if (request === courseRequest.current) setLoadingCourse(false);
     }
   }, []);
 
@@ -188,10 +207,13 @@ export function App() {
     void bootstrap();
   }, [loadCourseAndMeta, onDashboardRoute]);
 
-  async function handleAuthenticated(loggedUser: UserProfile) {
+  async function handleAuthenticated(loggedUser: UserProfile, first: boolean) {
+    setTab('learn');
+    setOpeningFirst(first);
+    window.scrollTo(0, 0);
     setUser(loggedUser);
     void startTelemetrySession({ language: loggedUser.activeLanguage, screen: 'learn' });
-    await loadCourseAndMeta(loggedUser.activeLanguage);
+    await loadCourseAndMeta(loggedUser.activeLanguage, first);
   }
 
   async function handleSelectLanguage(lang: LanguageCode) {
@@ -207,6 +229,7 @@ export function App() {
   async function handleLogout() {
     await clearAuthToken();
     setUser(null);
+    courseRequest.current++;
     setCourseDetail(null);
     setActiveLesson(null);
   }
@@ -269,8 +292,7 @@ export function App() {
   if (!user) {
     return (
       <div>
-        <InstallAppBanner />
-        <AuthScreen onAuthenticated={(u) => void handleAuthenticated(u)} />
+        <AuthScreen onAuthenticated={(u, first) => void handleAuthenticated(u, first)} />
       </div>
     );
   }
@@ -358,7 +380,7 @@ export function App() {
         </div>
 
         <div className="space-y-2.5">
-          {!pwaInstall.isStandalone && (
+          {!activeLesson && user.xpTotal > 0 && !pwaInstall.isStandalone && (
             <button
               type="button"
               onClick={() => void pwaInstall.triggerInstall()}
@@ -407,7 +429,7 @@ export function App() {
 
       {/* ÁREA PRINCIPAL */}
       <div className="flex-1 flex flex-col min-w-0">
-        <InstallAppBanner />
+        {!activeLesson && user.streakDays >= 2 && <InstallAppBanner />}
 
         {!online && (
           <div className="bg-[var(--na-wine-deep)] text-white px-4 py-2 text-xs font-bold flex items-center justify-center gap-2">
@@ -522,11 +544,11 @@ export function App() {
               </div>
 
               {/* Botão persistente de instalar o app sempre visível quando aberto online */}
-              {!pwaInstall.isStandalone && (
+              {!activeLesson && user.xpTotal > 0 && !pwaInstall.isStandalone && (
                 <button
                   type="button"
                   onClick={() => void pwaInstall.triggerInstall()}
-                  className="min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-[var(--na-burgundy)] text-white border-2 border-[var(--na-wine-deep)] border-b-4 text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 active:translate-y-[1px] shrink-0"
+                  className="max-sm:hidden min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-[var(--na-burgundy)] text-white border-2 border-[var(--na-wine-deep)] border-b-4 text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 active:translate-y-[1px] shrink-0"
                   title="Instalar o aplicativo NAidioma no seu aparelho"
                 >
                   <DownloadSimple size={15} weight="bold" />
@@ -573,10 +595,27 @@ export function App() {
         )}
 
         <main className="flex-1 w-full mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-10">
-          {activeLesson ? (
+          {courseError && tab === 'learn' && !activeLesson && (
+            <div role="alert" className="duo-card max-w-lg mx-auto p-5 mb-4">
+              A trilha não carregou. Confira a conexão.
+              <button className="duo-btn-wine mt-3 w-full" onClick={() => void loadCourseAndMeta(user.activeLanguage, openingFirst)}>Tentar novamente</button>
+            </div>
+          )}
+          {openingFirst && !activeLesson ? (
+            !courseError && <p role="status" className="text-center font-bold">Preparando sua primeira lição…</p>
+          ) : activeLesson ? (
             <LessonPlayer
               language={user.activeLanguage}
+              key={activeLesson.id}
               lesson={activeLesson}
+              onContinue={(() => {
+                const unit = courseDetail?.course.units.find(u => u.id === activeLesson.unitId);
+                const index = unit?.lessons.findIndex(l => l.id === activeLesson.id) ?? -1;
+                const next = index >= 0 ? unit?.lessons[index + 1] : undefined;
+                return next && !next.isLevelExam
+                  ? () => startLesson(next, user.activeLanguage, 'victory')
+                  : undefined;
+              })()}
               unit={courseDetail?.course.units.find((u) => u.id === activeLesson.unitId)}
               pet={pet}
               onPetHappinessChange={handlePetHappinessChange}
@@ -590,6 +629,7 @@ export function App() {
                   });
                 }
                 setActiveLesson(null);
+                window.scrollTo(0, 0);
               }}
               onCompleted={(summary) => {
                 setJustCompletedLessonId(summary.lessonId);
@@ -613,15 +653,7 @@ export function App() {
                   courseDetail={courseDetail}
                   loading={loadingCourse}
                   onSelectLanguage={(lang) => void handleSelectLanguage(lang)}
-                  onStartLesson={(lesson) => {
-                    trackTelemetryEvent('lesson_started', {
-                      language: user.activeLanguage,
-                      cefr: lesson.cefr,
-                      lessonId: lesson.id,
-                      screen: 'lesson',
-                    });
-                    setActiveLesson(lesson);
-                  }}
+                  onStartLesson={(lesson) => startLesson(lesson, user.activeLanguage, 'map')}
                   onGoToAlphabet={() => setTab('alphabet')}
                   onGoToConversation={() => setTab('conversation')}
                   onGoToReview={() => setTab('review')}

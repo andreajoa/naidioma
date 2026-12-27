@@ -1,3 +1,4 @@
+import { trackTelemetryEvent } from '../lib/telemetry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
@@ -58,6 +59,7 @@ interface LessonPlayerProps {
   pet: PetProfile;
   onPetHappinessChange: (delta: number) => void;
   onExit: () => void;
+  onContinue?: () => void;
   onCompleted: (summary: {
     lessonId: string;
     xpGained: number;
@@ -119,6 +121,7 @@ export function LessonPlayer({
   pet,
   onPetHappinessChange,
   onExit,
+  onContinue,
   onCompleted,
 }: LessonPlayerProps) {
   const langMeta = LANGUAGES[language];
@@ -171,20 +174,27 @@ export function LessonPlayer({
   const recognizerRef = useRef<SpeechRecognizerHandle | null>(null);
   const audioRecorderRef = useRef<AudioRecorderHandle | null>(null);
   const latestSpokenRef = useRef<{ text: string; alternatives: string[] }>({ text: '', alternatives: [] });
+  const [saveError, setSaveError] = useState(false);
   const feedbackRef = useRef<HTMLDivElement | null>(null);
   const walkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    void api.getAiStatus().then((st) => setCloudSttReady(st.sttAvailable));
+    void api.getAiStatus().then((st) => setCloudSttReady(st.sttAvailable)).catch(() => setCloudSttReady(false));
   }, []);
 
   useEffect(() => {
-    if (checked && !isWalkingNext) {
-      setTimeout(() => {
-        feedbackRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 60);
-    }
-  }, [checked, isWalkingNext]);
+    window.scrollTo(0, 0);
+  }, [index, finished]);
+
+  useEffect(() => {
+    if (!checked) return;
+    trackTelemetryEvent('exercise_answered', {
+      language, lessonId: lesson.id, screen: 'lesson', valueNum: index + 1,
+      meta: { correct: checked.correct, seconds: Math.round((Date.now() - startedAtRef.current) / 1000) },
+    });
+    const timer = setTimeout(() => feedbackRef.current?.scrollIntoView({ block: 'nearest' }), 80);
+    return () => clearTimeout(timer);
+  }, [checked, index, language, lesson.id]);
 
   const exercise: Exercise | undefined = lesson.exercises[index];
   const totalSteps = lesson.exercises.length;
@@ -263,6 +273,7 @@ export function LessonPlayer({
   }, [exercise, builtTokens]);
 
   function resetQuestionState() {
+    setSaveError(false);
     setSelectedOption(null);
     setBuiltTokens([]);
     setSpokenText('');
@@ -684,7 +695,7 @@ export function LessonPlayer({
         setIndex((i) => i + 1);
         resetQuestionState();
         setIsWalkingNext(false);
-      }, 740);
+      }, 420);
       return;
     }
 
@@ -695,10 +706,10 @@ export function LessonPlayer({
     const total = lesson.exercises.length;
     const accuracy = Math.round((correctCount / total) * 100);
     const passedExam = !isExam || accuracy >= passingAccuracy;
-    const durationSeconds = Math.max(15, Math.round((Date.now() - startedAtRef.current) / 1000));
+    const durationSeconds = Math.min(3600, Math.max(5, Math.round((Date.now() - startedAtRef.current) / 1000)));
 
     walkTimerRef.current = setTimeout(async () => {
-      setIsWalkingNext(false);
+      setSaveError(false);
       try {
         const res = await api.completeLesson(lesson.id, accuracy, durationSeconds);
         if (passedExam) {
@@ -712,19 +723,11 @@ export function LessonPlayer({
         setFinished({ accuracy, xpGained: res.xpGained, streakDays: res.streakDays, passedExam });
         onCompleted({ ...res, lessonId: lesson.id });
       } catch {
-        if (passedExam) {
-          playVictoryFanfare();
-          onPetHappinessChange(15);
-        }
-        setFinished({ accuracy, xpGained: lesson.xpReward, streakDays: 1, passedExam });
-        onCompleted({
-          lessonId: lesson.id,
-          xpGained: lesson.xpReward,
-          streakDays: 1,
-          xpTotal: lesson.xpReward,
-        });
+        setSaveError(true);
+      } finally {
+        setIsWalkingNext(false);
       }
-    }, 740);
+    }, 420);
   }
 
   async function handleAskAiExplain() {
@@ -829,11 +832,17 @@ export function LessonPlayer({
                   {pet.name} está radiante! 🏆
                 </div>
                 <h2 className="font-display text-3xl sm:text-4xl text-[var(--na-ink)] mt-2">
-                  Peça Encaixada! 🧩
+                  {finished.accuracy < 70 ? 'Vamos praticar mais?' :
+                    lesson.id === 'en-u1-l0' ? 'Water, please!' :
+                    lesson.id === 'en-u1-cafe' ? 'An apple, please!' :
+                    lesson.id === 'en-u1-hello' ? 'Good, thanks! And you?' : 'Lição concluída!'}
                 </h2>
                 <p className="text-sm font-bold text-[var(--na-muted)] mt-1">
                   {finished.accuracy >= 70
-                    ? `Etapa dominada (${finished.accuracy}%)! Veja ${pet.name} andando até a próxima atividade! 🐾`
+                    ? lesson.id === 'en-u1-l0' ? 'Você pediu água em inglês. Agora, que tal pedir uma maçã?'
+                      : lesson.id === 'en-u1-cafe' ? 'Você fez um pedido e agradeceu. Agora vamos cumprimentar alguém.'
+                      : lesson.id === 'en-u1-hello' ? 'Você já sabe responder e perguntar como a outra pessoa está.'
+                      : `Você acertou ${correctCount} de ${totalSteps} desafios.`
                     : `Você fez ${finished.accuracy}%. Refaça quando quiser para atingir ≥ 70% e dominar 100% esta etapa!`}
                 </p>
               </>
@@ -912,6 +921,9 @@ export function LessonPlayer({
           )}
 
           <div className="space-y-2.5">
+            {!isExam && finished.accuracy >= 70 && onContinue && (
+              <button className="duo-btn-wine w-full" onClick={onContinue}>Começar a próxima lição →</button>
+            )}
             {(failedExam || (!isExam && finished.accuracy < 70)) && (
               <button
                 type="button"
@@ -930,14 +942,14 @@ export function LessonPlayer({
                 onExit();
               }}
               className={`${
-                failedExam ? 'duo-btn-coral' : 'duo-btn-emerald'
+                failedExam ? 'duo-btn-coral' : 'duo-btn-white'
               } w-full text-base uppercase tracking-wide flex items-center justify-center gap-2`}
             >
               {failedExam
                 ? 'VOLTAR E REVISAR AS ETAPAS'
                 : isExam && lesson.unlocksCefr
                   ? `IR PARA O NÍVEL ${lesson.unlocksCefr} 🚀`
-                  : 'ANDAR PARA A PRÓXIMA ATIVIDADE'}
+                  : 'VOLTAR À TRILHA'}
               <ArrowRight size={20} weight="bold" />
             </button>
           </div>
@@ -984,7 +996,7 @@ export function LessonPlayer({
   };
 
   return (
-    <div className="max-w-2xl mx-auto flex flex-col min-h-[88dvh] justify-between pb-4">
+    <div className="max-w-2xl mx-auto flex flex-col min-h-[82dvh] justify-between pb-4">
       <div>
         {/* FAIXA DE PROVA OFICIAL DE NÍVEL */}
         {isExam && (
@@ -1207,7 +1219,7 @@ export function LessonPlayer({
           <div className="space-y-4">
             {/* 1. PICTURE CHOICE */}
             {exercise.type === 'picture_choice' && exercise.options && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="picture-grid grid grid-cols-2 gap-3">
                 {exercise.options.map((opt) => {
                   const chosen = selectedOption === opt.id;
                   const isRight = checked && opt.id === exercise.correctOptionId;
@@ -1706,7 +1718,8 @@ export function LessonPlayer({
       </div>
 
       {/* RODAPÉ DESLIZANTE DE FEEDBACK ULTRA-NÍTIDO (MOSTRA EXATAMENTE O QUE ERROU!) */}
-      <div ref={feedbackRef} className="mt-6 space-y-3 safe-bottom">
+      <div ref={feedbackRef} className="mt-4 space-y-3 safe-bottom" aria-live="polite">
+        {saveError && <p role="alert">Não foi possível salvar. Toque de novo para tentar.</p>}
         {checked && !isWalkingNext && (
           <motion.div
             initial={{ opacity: 0, y: 16 }}
@@ -2016,13 +2029,22 @@ export function LessonPlayer({
           </motion.div>
         )}
 
+        {checked && !checked.correct && !isExam && !isWalkingNext &&
+          exercise.type !== 'speak_pronounce' && (
+            <button className="duo-btn-teal w-full" onClick={() => {
+              setMissedItems(items => items.filter(item => item.exerciseId !== exercise.id));
+              resetQuestionState();
+              window.scrollTo(0, 0);
+              trackTelemetryEvent('exercise_retry', { language, lessonId: lesson.id, valueNum: index + 1 });
+            }}>Tentar esta pergunta de novo</button>
+        )}
         {!checked ? (
           exercise.type !== 'match_pairs' ? (
             <button
               type="button"
               disabled={!canCheck}
               onClick={() => void handleCheck()}
-              className="duo-btn-emerald w-full text-base uppercase tracking-wide"
+              className="lesson-check duo-btn-emerald w-full text-base uppercase tracking-wide"
             >
               {micState === 'whisper'
                 ? 'CONFERINDO PALAVRAS COM IA...'
@@ -2053,6 +2075,7 @@ export function LessonPlayer({
                 ? 'CONTINUAR 🐾'
                 : isExam
                   ? 'VER NOTA DA PROVA 🎓'
+                  : correctCount / totalSteps < 0.7 ? 'VER MEU RESULTADO'
                   : 'VER MINHA VITÓRIA! 🏆'}
             {!isWalkingNext && <ArrowRight size={20} weight="bold" />}
           </button>

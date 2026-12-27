@@ -6,7 +6,6 @@ import {
   CaretDown,
   CaretLeft,
   CaretRight,
-  DownloadSimple,
   EnvelopeSimple,
   LockSimple,
   MapPin,
@@ -16,7 +15,7 @@ import {
 import { LANGUAGES, type LanguageCode } from '@naidioma/shared';
 import { api, type UserProfile } from '../lib/api';
 import { hapticError, hapticSuccess, hapticTap } from '../lib/native';
-import { usePwaInstall } from '../lib/pwaInstall';
+
 import { playCorrectSound, playGentleRetrySound, playTapSound } from '../lib/sound';
 import { speakText } from '../lib/speech';
 import {
@@ -29,7 +28,7 @@ import { FlagSvg, HeroAutismScene } from './HeroAutismScene';
 import { LANGUAGE_FLAGS, PuzzleMascot } from './Mascots';
 
 interface AuthScreenProps {
-  onAuthenticated: (user: UserProfile) => void;
+  onAuthenticated: (user: UserProfile, isNew: boolean) => void;
 }
 
 type AuthStep = 'welcome' | 'language' | 'register' | 'login';
@@ -67,18 +66,18 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     setStep('register');
     trackTelemetryEvent('signup_started', { language: code, screen: 'auth' });
   }, []);
-  const [selectedLang, setSelectedLang] = useState<LanguageCode>('ko');
+  const [selectedLang, setSelectedLang] = useState<LanguageCode>('en');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [cityInput, setCityInput] = useState('');
   const [password, setPassword] = useState('');
   const [dailyGoalMinutes, setDailyGoalMinutes] = useState(10);
-  const [marketingOptIn, setMarketingOptIn] = useState(true);
+  const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ribbonRef = useRef<HTMLDivElement>(null);
-  const pwaInstall = usePwaInstall();
+  useEffect(() => { window.scrollTo(0, 0); }, [step]);
 
   function scrollRibbon(dir: -1 | 1) {
     playTapSound();
@@ -127,12 +126,12 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         });
         void hapticSuccess();
         playCorrectSound(2);
-        onAuthenticated(user);
+        onAuthenticated(user, true);
       } else {
         const user = await api.login({ email, password, visitorId, timezone, platform });
         void hapticSuccess();
         playCorrectSound(2);
-        onAuthenticated(user);
+        onAuthenticated(user, false);
       }
     } catch (err) {
       void hapticError();
@@ -159,16 +158,6 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           </div>
 
           <div className="flex items-center gap-2.5">
-            {!pwaInstall.isStandalone && (
-              <button
-                type="button"
-                onClick={() => void pwaInstall.triggerInstall()}
-                className="min-h-[38px] px-3 rounded-xl bg-[var(--na-burgundy)] text-white border-2 border-[var(--na-wine-deep)] border-b-4 text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1.5 active:translate-y-[1px]"
-              >
-                <DownloadSimple size={15} weight="bold" />
-                Instalar App
-              </button>
-            )}
             <div className="hidden sm:inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.08em] text-[#9A8E83] select-none">
               <span>IDIOMA DO SITE: PORTUGUÊS</span>
               <CaretDown size={13} weight="bold" />
@@ -177,12 +166,12 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         </header>
 
         {/* Centro respirável: Cena animada à esquerda + Título e 2 botões 3D à direita */}
-        <main className="flex-1 w-full max-w-5xl mx-auto px-5 sm:px-8 py-6 sm:py-8 flex flex-col lg:flex-row items-center justify-center gap-8 lg:gap-14">
+        <main className="flex-1 w-full max-w-5xl mx-auto px-5 sm:px-8 py-6 sm:py-8 flex flex-col lg:flex-row items-center justify-center gap-3 lg:gap-14">
           <motion.div
             initial={{ opacity: 0, scale: 0.94 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ type: 'spring', stiffness: 220, damping: 22 }}
-            className="w-full lg:w-1/2 flex items-center justify-center"
+            className="welcome-scene w-full lg:w-1/2 flex items-center justify-center"
           >
             <HeroAutismScene />
           </motion.div>
@@ -194,17 +183,15 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             className="w-full max-w-[460px] lg:w-1/2 flex flex-col items-center text-center space-y-5"
           >
             <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--na-gold-soft)] border-2 border-[var(--na-gold)] text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-[#6B4600]">
-              ✨ 100% GRÁTIS ATÉ A FLUÊNCIA · 8 IDIOMAS
+              8 IDIOMAS · 100% GRÁTIS
             </div>
 
-            <h1 className="font-display text-[28px] sm:text-[34px] leading-[1.2] text-[#453D42]">
-              Seu ritmo, sua voz, sua fluência — 100% grátis do primeiro passo ao C2!
+            <h1 className="font-display text-balance text-[30px] sm:text-[44px] leading-[1.2] text-[#453D42]">
+              Uma palavra hoje. Uma conversa amanhã.
             </h1>
 
             <p className="text-sm sm:text-[15px] font-semibold text-[#6C646B] leading-relaxed max-w-[400px]">
-              Estude Inglês completo (A1 ao C2), Coreano, Japonês e mais 5 idiomas no idioma que
-              quiser, com provas oficiais e Chamada ao Vivo com Tutor IA 24h — sem pagar nada e sem
-              perder vidas.
+              Escolha um idioma e crie sua conta. Comece com imagens e sons, monte frases e pratique com o tutor de voz.
             </p>
 
             <div className="w-full max-w-[330px] space-y-3 pt-1">
@@ -213,6 +200,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 onClick={() => {
                   void hapticTap();
                   playCorrectSound(1);
+                  trackTelemetryEvent('welcome_start');
                   setStep('language');
                 }}
                 className="duo-btn-wine w-full text-[15px] uppercase tracking-wider"
@@ -441,13 +429,13 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               </div>
               {isRegister && (
                 <div className="text-[11px] font-semibold text-[var(--na-muted)] mt-0.5">
-                  Pais podem colocar seu e-mail para salvar o progresso da criança na nuvem.
+                  Seu progresso fica salvo. Ao criar a conta, sua primeira lição já começa.
                 </div>
               )}
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="duo-card p-5 space-y-4">
+          <form onSubmit={handleSubmit} className="duo-card p-4 space-y-3">
             {isRegister && (
               <div>
                 <label
@@ -501,8 +489,67 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               </div>
             </div>
 
+            <div>
+              <label
+                htmlFor="na-password"
+                className="block text-xs font-extrabold uppercase tracking-wider text-[var(--na-ink)] mb-1.5"
+              >
+                Senha
+              </label>
+              <div className="relative">
+                <LockSimple
+                  size={18}
+                  weight="bold"
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--na-muted)]"
+                />
+                <input
+                  id="na-password"
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Mínimo 6 caracteres"
+                  className="w-full min-h-[50px] pl-10 pr-4 rounded-2xl bg-[var(--na-cream)] border-2 border-[var(--na-border)] font-semibold text-[var(--na-ink)] focus:border-[var(--na-teal)]"
+                />
+              </div>
+            </div>
+
             {isRegister && (
               <>
+                <div>
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-[var(--na-ink)] mb-1.5">
+                    Sua meta diária
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { min: 5, label: '5 min', tag: '🌱 Leve' },
+                      { min: 10, label: '10 min', tag: '🚀 Legal' },
+                      { min: 15, label: '15 min', tag: '🔥 Turbo' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.min}
+                        type="button"
+                        onClick={() => {
+                          playTapSound();
+                          setDailyGoalMinutes(opt.min);
+                        }}
+                        className={`p-2.5 rounded-2xl border-2 border-b-4 text-center transition-all ${
+                          dailyGoalMinutes === opt.min
+                            ? 'bg-[var(--na-gold-soft)] border-[var(--na-gold)] text-[#7a5200]'
+                            : 'bg-[var(--na-cream)] border-[var(--na-border)] text-[var(--na-muted)]'
+                        }`}
+                      >
+                        <div className="text-sm font-extrabold">{opt.label}</div>
+                        <div className="text-[11px] font-bold">{opt.tag}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <details className="space-y-3">
+                  <summary className="cursor-pointer text-sm font-bold text-[var(--na-teal-dark)]">WhatsApp e cidade (opcional)</summary>
+
                 <div>
                   <label
                     htmlFor="na-whatsapp"
@@ -552,71 +599,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     />
                   </div>
                 </div>
-              </>
-            )}
-
-            <div>
-              <label
-                htmlFor="na-password"
-                className="block text-xs font-extrabold uppercase tracking-wider text-[var(--na-ink)] mb-1.5"
-              >
-                Senha
-              </label>
-              <div className="relative">
-                <LockSimple
-                  size={18}
-                  weight="bold"
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--na-muted)]"
-                />
-                <input
-                  id="na-password"
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Mínimo 6 caracteres"
-                  className="w-full min-h-[50px] pl-10 pr-4 rounded-2xl bg-[var(--na-cream)] border-2 border-[var(--na-border)] font-semibold text-[var(--na-ink)] focus:border-[var(--na-teal)]"
-                />
-              </div>
-            </div>
-
-            {isRegister && (
-              <>
-                <div>
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-[var(--na-ink)] mb-1.5">
-                    Meta divertida por dia
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[
-                      { min: 5, label: '5 min', tag: '🌱 Leve' },
-                      { min: 10, label: '10 min', tag: '🚀 Legal' },
-                      { min: 15, label: '15 min', tag: '🔥 Turbo' },
-                    ].map((opt) => (
-                      <button
-                        key={opt.min}
-                        type="button"
-                        onClick={() => {
-                          playTapSound();
-                          setDailyGoalMinutes(opt.min);
-                        }}
-                        className={`p-2.5 rounded-2xl border-2 border-b-4 text-center transition-all ${
-                          dailyGoalMinutes === opt.min
-                            ? 'bg-[var(--na-gold-soft)] border-[var(--na-gold)] text-[#7a5200]'
-                            : 'bg-[var(--na-cream)] border-[var(--na-border)] text-[var(--na-muted)]'
-                        }`}
-                      >
-                        <div className="text-sm font-extrabold">{opt.label}</div>
-                        <div className="text-[11px] font-bold">{opt.tag}</div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-2xl bg-[var(--na-teal-soft)] border-2 border-[var(--na-teal)]/40 text-xs font-extrabold text-[var(--na-teal-dark)] leading-relaxed">
-                  ✨ 100% gratuito até a fluência: estude do A1 ao C2 no idioma que quiser, sem
-                  pagar nada e sem perder vidas.
-                </div>
+                </details>
 
                 <label className="flex items-start gap-2.5 text-xs text-[var(--na-muted)] leading-relaxed cursor-pointer select-none">
                   <input

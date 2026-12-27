@@ -91,6 +91,27 @@ describe('NAidioma Shared Core', () => {
     expect(enLevels.find((l) => l.cefr === 'C2')?.studyUnits.length).toBeGreaterThanOrEqual(7);
   });
 
+  it('scaffolds English without changing the placement of existing learners', () => {
+    const level = computeCourseLevelProgress(COURSES.en, {})[0]!;
+    const lessons = level.studyUnits.flatMap(unit => unit.lessons);
+    expect(lessons.slice(0, 4).map(l => l.id)).toEqual([
+      'en-u1-l0', 'en-u1-cafe', 'en-u1-hello', 'en-u1-l1',
+    ]);
+    for (const lesson of lessons.slice(0, 3)) {
+      for (const ex of lesson.exercises) {
+        if (ex.options) expect(ex.options.find(o => o.id === ex.correctOptionId)?.text).toBe(ex.targetText);
+        if (ex.correctTokens) {
+          expect(ex.correctTokens.join(' ')).toBe(ex.targetText);
+          expect(ex.wordBank).toEqual(expect.arrayContaining(ex.correctTokens));
+        }
+      }
+    }
+    const prior = Object.fromEntries([...lessons, level.examLesson!]
+      .filter(l => !['en-u1-cafe', 'en-u1-hello'].includes(l.id))
+      .map(l => [l.id, { bestAccuracy: 90, completedCount: 1 }]));
+    expect(computeCourseLevelProgress(COURSES.en, prior)[1]!.unlocked).toBe(true);
+  });
+
   it('enforces strict CEFR level mastery gating before unlocking official exam and next level', () => {
     const en = COURSES.en;
     const initial = computeCourseLevelProgress(en, {});

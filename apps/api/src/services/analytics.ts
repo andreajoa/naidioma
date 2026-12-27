@@ -432,9 +432,12 @@ export async function buildDashboardSummary(window: DateWindow) {
     return d >= window.start && d <= window.end;
   });
 
-  const uniqueVisitorIds = new Set<string>(sessionsInWindow.map((s) => s.visitorId));
+  const linkedUsers = new Set(sessionsInWindow.map(s => s.userId).filter(Boolean));
+  const signupVisitors = new Map(eventsInWindow.filter(e => e.eventType === 'signup_completed')
+    .map(e => [e.userId, e.visitorId]));
+  const uniqueVisitorIds = new Set(sessionsInWindow.map(s => s.visitorId));
   for (const u of newUsersInPeriod) {
-    uniqueVisitorIds.add(`user:${u.id}`);
+    if (!linkedUsers.has(u.id)) uniqueVisitorIds.add(signupVisitors.get(u.id) ?? `user:${u.id}`);
   }
   const uniqueVisitors = uniqueVisitorIds.size;
   const totalSessions = sessionsInWindow.length;
@@ -481,59 +484,30 @@ export async function buildDashboardSummary(window: DateWindow) {
 
   const visitorToSignupRate =
     uniqueVisitors > 0 ? Math.min(100, Math.round((newUsersInPeriod.length / uniqueVisitors) * 1000) / 10) : 0;
-  const activationRate =
-    totalRegisteredUsers > 0
-      ? Math.round(
-          (enrichedUsers.filter((u) => u.lessonsCompleted >= 1).length / totalRegisteredUsers) * 1000,
-        ) / 10
-      : 0;
+  const cohort = new Set(newUsersInPeriod.map(u => u.id));
+  const completions = new Map<string, number>();
+  for (const row of lessonsInPeriod) {
+    if (cohort.has(row.userId)) completions.set(row.userId, (completions.get(row.userId) ?? 0) + 1);
+  }
+  const activationRate = cohort.size ? Math.round(completions.size * 1000 / cohort.size) / 10 : 0;
   const stickinessPct = mau > 0 ? Math.round((dau / mau) * 1000) / 10 : 0;
-
-  // Conversion & Activation Funnel
-  const startedOnboardingVisitors = new Set(
-    eventsInWindow
-      .filter((e) => e.eventType === 'onboarding_language_picked' || e.eventType === 'signup_started')
-      .map((e) => e.visitorId),
-  ).size;
-  const usersWith1Lesson = enrichedUsers.filter((u) => u.lessonsCompleted >= 1).length;
-  const usersWith3Lessons = enrichedUsers.filter((u) => u.lessonsCompleted >= 3).length;
-  const usersWithAi = enrichedUsers.filter((u) => u.aiTurnsTotal >= 1).length;
-  const usersReturnedMultiDay = enrichedUsers.filter((u) => u.longestStreak >= 2 || u.sessionsCount >= 2).length;
-
-  const funnelBase = Math.max(uniqueVisitors, totalRegisteredUsers, 1);
+  const eventUsers = (type: string) => new Set(eventsInWindow
+    .filter(e => e.eventType === type && e.userId && cohort.has(e.userId))
+    .map(e => e.userId)).size;
+  const started = new Set(eventsInWindow
+    .filter(e => ['onboarding_language_picked', 'signup_started'].includes(e.eventType))
+    .map(e => e.visitorId));
   const funnel = [
-    { step: 'Visitantes únicos', count: Math.max(uniqueVisitors, totalRegisteredUsers), pct: 100 },
-    {
-      step: 'Iniciaram escolha/cadastro',
-      count: Math.max(startedOnboardingVisitors, totalRegisteredUsers),
-      pct: Math.min(100, Math.round((Math.max(startedOnboardingVisitors, totalRegisteredUsers) / funnelBase) * 100)),
-    },
-    {
-      step: 'Concluíram cadastro',
-      count: totalRegisteredUsers,
-      pct: Math.min(100, Math.round((totalRegisteredUsers / funnelBase) * 100)),
-    },
-    {
-      step: 'Fizeram 1ª lição (Ativação)',
-      count: usersWith1Lesson,
-      pct: Math.min(100, Math.round((usersWith1Lesson / funnelBase) * 100)),
-    },
-    {
-      step: 'Fizeram 3+ lições',
-      count: usersWith3Lessons,
-      pct: Math.min(100, Math.round((usersWith3Lessons / funnelBase) * 100)),
-    },
-    {
-      step: 'Usaram Tutor IA / Voz',
-      count: usersWithAi,
-      pct: Math.min(100, Math.round((usersWithAi / funnelBase) * 100)),
-    },
-    {
-      step: 'Retornaram (2+ sessões/dias)',
-      count: usersReturnedMultiDay,
-      pct: Math.min(100, Math.round((usersReturnedMultiDay / funnelBase) * 100)),
-    },
-  ];
+    { step: 'Visitantes únicos', count: uniqueVisitors },
+    { step: 'Abriram cadastro', count: started.size },
+    { step: 'Concluíram cadastro', count: cohort.size },
+    { step: 'Abriram uma lição', count: eventUsers('lesson_started') },
+    { step: 'Responderam a um exercício', count: eventUsers('exercise_answered') },
+    { step: 'Concluíram a 1ª lição', count: completions.size },
+    { step: 'Concluíram 3+ lições', count: [...completions.values()].filter(n => n >= 3).length },
+    { step: 'Usaram Tutor IA / Voz', count: newUsersInPeriod.filter(u => u.aiTurnsTotal >= 1).length },
+    { step: 'Retornaram em outra sessão', count: newUsersInPeriod.filter(u => u.sessionsCount >= 2).length },
+  ].map(row => ({ ...row, pct: uniqueVisitors ? Math.min(100, Math.round(row.count * 100 / uniqueVisitors)) : 0 }));
 
   // Daily Timeline (capped to last 30 days for clean chart readability, or 90d)
   const timelineDays = window.periodType === '7d' ? 7 : window.periodType === '90d' ? 45 : 30;
@@ -915,7 +889,7 @@ export async function buildDashboardSummary(window: DateWindow) {
     });
   }
 
-  if (totalRegisteredUsers >= 3 && activationRate < 50) {
+  if (cohort.size >= 3 && activationRate < 50) {
     recommendations.push({
       id: 'low-first-lesson',
       severity: 'high',

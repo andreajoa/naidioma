@@ -130,7 +130,13 @@ export function computeCourseLevelProgress(
     const unitsInLevel = course.units.filter((u) => u.cefr === cefr);
     const examUnit =
       unitsInLevel.find((u) => u.isExamUnit || u.lessons.some((l) => l.isLevelExam)) ?? null;
-    const studyUnits = unitsInLevel.filter((u) => u !== examUnit);
+    // Preserve existing placements when a learner already mastered the later dialogue.
+    const studyUnits = unitsInLevel.filter((u) => u !== examUnit).map(unit => {
+      if (unit.id !== 'en-u1' ||
+          (completedLessons['en-u1-l1']?.bestAccuracy ?? 0) < LESSON_MASTERY_THRESHOLD) return unit;
+      return { ...unit, lessons: unit.lessons.filter(l =>
+        !['en-u1-cafe', 'en-u1-hello'].includes(l.id) || completedLessons[l.id]) };
+    });
     const examLesson = examUnit?.lessons.find((l) => l.isLevelExam) ?? examUnit?.lessons[0] ?? null;
 
     const studyLessons = studyUnits.flatMap((u) => u.lessons);

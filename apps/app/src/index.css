@@ -527,3 +527,34 @@ html.calm-mode .animate-na-sparkle {
     page-break-inside: avoid;
   }
 }
+
+/* Shared touch targets for the existing button variants. */
+:is(.duo-btn-wine,.duo-btn-emerald,.duo-btn-teal,.duo-btn-gold,.duo-btn-coral,.duo-btn-white) {
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: 17px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 120ms, background-color 120ms;
+}
+.next-mission {
+  padding: 21px;
+  border-radius: 26px;
+  color: #fffaf6;
+  background: radial-gradient(circle at 95% 0%, #b34365, transparent 58%), #832346;
+  box-shadow: 0 5px 0 #631533;
+}
+.next-mission p { color: #ffe8ed; font-weight: 600; }
+@media (max-width: 1023px) {
+  .welcome-scene { max-width: min(62vw, 28dvh); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+@media (max-width: 1023px) {
+  .welcome-scene > div { width: 100%; height: auto; aspect-ratio: 16 / 15; }
+}
+@media (max-height: 760px) and (max-width: 640px) {
+  .picture-grid button { min-height: 114px; padding: 8px; }
+  .picture-grid [role="img"] { font-size: 2.25rem; }
+}

@@ -456,6 +456,8 @@ export async function clearAuthToken(): Promise<void> {
   await removeSecurePref(TOKEN_KEY);
 }
 
+class ApiResponseError extends Error {}
+
 async function request<T>(
   path: string,
   options: RequestInit & { adminKey?: string; adminToken?: string } = {},
@@ -479,7 +481,7 @@ async function request<T>(
 
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
-    throw new Error(typeof data.error === 'string' ? data.error : `Erro HTTP ${res.status}`);
+    throw new ApiResponseError(typeof data.error === 'string' ? data.error : `Erro HTTP ${res.status}`);
   }
   return data as T;
 }
@@ -634,7 +636,8 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ accuracy, durationSeconds }),
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiResponseError) throw error;
       const found = getLessonById(lessonId);
       const lang: LanguageCode = found?.language ?? 'en';
       const xpReward = found?.lesson.xpReward ?? 40;
