@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -57,6 +57,16 @@ function readUrlMarketingParams(): { leadSource: string; utmCampaign?: string } 
 
 export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [step, setStep] = useState<AuthStep>('welcome');
+  const guideEntry = useRef(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = ORDERED_LANGUAGES.find(lang => lang === params.get('idioma'));
+    if (!code || guideEntry.current || params.get('utm_source') !== 'guias_br') return;
+    guideEntry.current = true;
+    setSelectedLang(code);
+    setStep('register');
+    trackTelemetryEvent('signup_started', { language: code, screen: 'auth' });
+  }, []);
   const [selectedLang, setSelectedLang] = useState<LanguageCode>('ko');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -284,18 +294,8 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               <a href="/chamada-ao-vivo-ia/" className="hover:text-[var(--na-burgundy)] underline-offset-2 hover:underline">
                 Chamada ao Vivo IA
               </a>
-              <a href="/en-us/" className="hover:text-[var(--na-burgundy)] underline-offset-2 hover:underline">
-                USA (EN)
-              </a>
-              <a href="/en-ca/" className="hover:text-[var(--na-burgundy)] underline-offset-2 hover:underline">
-                Canada (EN)
-              </a>
-              <a href="/en-au/" className="hover:text-[var(--na-burgundy)] underline-offset-2 hover:underline">
-                Australia (EN)
-              </a>
-              <a href="/en-nz/" className="hover:text-[var(--na-burgundy)] underline-offset-2 hover:underline">
-                New Zealand (EN)
-              </a>
+              <a href="/guias/" className="hover:underline">Guias de idiomas</a>
+              <a href="/guias/ingles-do-zero-gratis/" className="hover:underline">Inglês do zero</a>
             </div>
           </nav>
         </footer>

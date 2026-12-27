@@ -76,7 +76,7 @@ export default defineConfig({
           /^\/robots\.txt$/,
           /^\/sitemap\.xml$/,
           /^\/llms(?:-full)?\.txt$/,
-          /^\/(?:pt-br|en-us|en-ca|en-au|en-nz|ingles-a1-c2|chamada-ao-vivo-ia)(?:\/|$)/,
+          /^\/(?:guias|pt-br|en-us|en-ca|en-au|en-nz|ingles-a1-c2|chamada-ao-vivo-ia)(?:\/|$)/,
         ],
         runtimeCaching: [
           {

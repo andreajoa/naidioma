@@ -170,38 +170,37 @@ describe('NAidioma API Integration', () => {
     expect(csvRes.body).toContain('nucleoafetar');
   });
 
-  it('serves complete SEO & GEO assets for Brazil, USA, Canada, Australia, and New Zealand', async () => {
-    const robots = await app.inject({ method: 'GET', url: '/robots.txt' });
-    expect(robots.statusCode).toBe(200);
-    expect(robots.body).toContain('GPTBot');
-    expect(robots.body).toContain('PerplexityBot');
-    expect(robots.body).toContain('ClaudeBot');
-    expect(robots.body).toContain('Disallow: /dashboard');
-    expect(robots.body).toContain('Sitemap:');
-
-    const sitemap = await app.inject({ method: 'GET', url: '/sitemap.xml' });
-    expect(sitemap.statusCode).toBe(200);
-    expect(sitemap.body).toContain('hreflang="pt-BR"');
-    expect(sitemap.body).toContain('hreflang="en-US"');
-    expect(sitemap.body).toContain('hreflang="en-CA"');
-    expect(sitemap.body).toContain('hreflang="en-AU"');
-    expect(sitemap.body).toContain('hreflang="en-NZ"');
-
-    const llms = await app.inject({ method: 'GET', url: '/llms.txt' });
-    expect(llms.statusCode).toBe(200);
-    expect(llms.body).toContain('100% FREE');
-    expect(llms.body).toContain('New Zealand');
-
-    for (const slug of ['pt-br', 'en-us', 'en-ca', 'en-au', 'en-nz', 'ingles-a1-c2', 'chamada-ao-vivo-ia']) {
-      const page = await app.inject({ method: 'GET', url: `/${slug}/` });
+  it('publishes only Brazilian guides and redirects retired regions', async () => {
+    const get = (url: string) => app.inject({ method: 'GET', url });
+    const robots = (await get('/robots.txt')).body;
+    expect(robots).toContain('Disallow: /dashboard');
+    expect(robots).toContain('Sitemap:');
+    const map = (await get('/sitemap.xml')).body;
+    expect(map).not.toMatch(/en-(us|ca|au|nz)/i);
+    const docs = (await get('/guias/base.json')).json();
+    const full = (await get('/llms-full.txt')).body;
+    expect(docs.length).toBeGreaterThanOrEqual(14);
+    expect(new Set(docs.map((d: {idioma: string}) => d.idioma)).size).toBe(8);
+    for (const d of docs) {
+      expect(map).toContain('<loc>' + d.url + '</loc>');
+      expect(full).toContain(d.resposta);
+      const page = await get('/' + d.slug + '/');
       expect(page.statusCode).toBe(200);
+      expect(page.body).toContain('lang="pt-BR"');
       expect(page.body).toContain('application/ld+json');
-      expect(page.body).toContain('FAQPage');
-      expect(page.body).toContain('hreflang="pt-BR"');
-
-      const redir = await app.inject({ method: 'GET', url: `/${slug}` });
-      expect(redir.statusCode).toBe(301);
+      expect(page.body).toContain('rel="canonical" href="' + d.url + '"');
+      expect(page.body).toContain('idioma=' + d.idioma);
+      expect((await get('/'+d.slug)).statusCode).toBe(301);
     }
+    for (const slug of ['en-us','en-au','en-nz','en-ca']) {
+      const response = await get('/'+slug+'/');
+      expect(response.statusCode).toBe(301);
+      expect(response.headers.location).toBe('/pt-br/');
+    }
+    const query = await get('/guias/?q=hangul');
+    expect(query.headers['x-robots-tag']).toContain('noindex');
+    expect(query.body).toContain('blocos de sílabas');
+    expect((await get('/guias/?q=%3Cscript%3E')).body).not.toContain('<script>');
   });
 
   it('tracks visitor sessions with Cloudflare geolocation, sendBeacon heartbeats, city, time & CEFR levels in /dashboard API', async () => {

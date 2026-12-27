@@ -219,6 +219,10 @@ export async function buildServer() {
     app.get('/dashboard/*', serveAdminShell);
 
     app.setNotFoundHandler((req, reply) => {
+      if (/^\/(?:guias|pt-br|en-us|en-au|en-ca|en-nz|ingles-a1-c2|chamada-ao-vivo-ia)\//.test(req.url)) {
+        return reply.status(404).header('X-Robots-Tag', 'noindex').type('text/html')
+          .send('<html lang="pt-BR"><title>Guia não encontrado</title><a href="/guias/">Ver guias</a></html>');
+      }
       if (req.url.startsWith('/api/')) {
         return reply.status(404).send({ error: 'Endpoint não encontrado.' });
       }

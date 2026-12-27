@@ -1,3 +1,4 @@
+import { contextoTutor } from './guias-br.js';
 import {
   CoachFeedbackSchema,
   LANGUAGES,
@@ -332,6 +333,7 @@ export async function runConversationTurn(input: ChatTurnInput): Promise<ChatTur
   const langMeta = LANGUAGES[input.language];
 
   const systemPrompt = [
+    contextoTutor(input.userMessage, input.language),
     `You are ${input.scenario.aiRoleName}, acting as "${input.scenario.aiRoleTitlePt}" in a live spoken language roleplay.`,
     `Target language: ${langMeta.nativeName} (${langMeta.namePt}). Learner's native language: Brazilian Portuguese (PT-BR).`,
     `Scenario: ${input.scenario.situationPt}. CEFR level: ${input.scenario.cefr}.`,
@@ -441,7 +443,7 @@ export async function explainPhrase(
   const langMeta = LANGUAGES[language];
 
   const systemPrompt = `You are a Brazilian-Portuguese-native polyglot coach teaching ${langMeta.namePt}. Return JSON with keys: breakdownPt, literalVsNaturalPt, brazilianPitfallPt, examples (array of 2 objects with target, optional reading, translationPt). Keep explanations crisp, warm, and direct in PT-BR.`;
-  const userPrompt = `Explain this phrase in ${langMeta.nativeName}: "${phrase}"`;
+  const userPrompt = contextoTutor(phrase, language) + "\n" + `Explain this phrase in ${langMeta.nativeName}: "${phrase}"`;
 
   if (runtime.openaiBaseUrl) {
     try {
