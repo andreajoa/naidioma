@@ -10,6 +10,7 @@ export type Guia = {
   pratica: string;
   duvida: string;
   dica: string;
+  exercicios?: [string, string, string][];
 };
 
 // Única fonte editorial para HTML, busca, referências do tutor e exportações.
@@ -140,22 +141,95 @@ export const guias: Guia[] = [
     duvida: 'O pinyin substitui os caracteres chineses?',
     dica: 'O pinyin registra a pronúncia. Guarde também o caractere e o significado no cartão de estudo. Isso ajuda a distinguir palavras com a mesma leitura.',
   },
+  {
+    slug: 'guias/verbo-to-be-exercicios-com-gabarito', idioma: 'en',
+    titulo: 'Verbo to be com exercícios e gabarito',
+    pergunta: 'Como usar am, is e are no presente em inglês?',
+    resposta: 'Use I am, he is, she is, it is, you are, we are e they are. O verbo to be pode significar ser ou estar. Em “I am Brazilian”, indica nacionalidade. Em “I am tired”, indica como você se sente.',
+    exemplo: 'Você entra na sala e diz “I’m new here” (Sou novo aqui). A professora pergunta “Are you ready?” (Você está pronto?). Você responde “Yes, I am”. Para negar, diga “I’m not ready yet” (Ainda não estou pronto).',
+    pratica: 'Complete com am, is ou are. Nas perguntas, identifique o sujeito depois do espaço.',
+    duvida: 'Como falar minha idade em inglês?',
+    dica: 'Para dizer que tem 20 anos, use “I am 20” ou “I am 20 years old”. Para perguntar a idade, diga “How old are you?”.',
+    exercicios: [
+      ['I ___ from Recife.', 'am', 'I combina com am.'],
+      ['My sister ___ at home.', 'is', 'My sister equivale a she.'],
+      ['We ___ in the same class.', 'are', 'We é a primeira pessoa do plural.'],
+      ['___ you ready?', 'Are', 'Na pergunta, are vem antes de you.'],
+      ['The keys ___ not here.', 'are', 'Keys está no plural e equivale a they.'],
+    ],
+  },
+  {
+    slug: 'guias/do-e-does-em-perguntas', idioma: 'en',
+    titulo: 'Do e does em perguntas do presente simples',
+    pergunta: 'Quando usar do ou does em perguntas em inglês?',
+    resposta: 'Para perguntar sobre hábitos com verbos como work, like e play, use do com I, you, we e they. Use does com he, she e it. Depois do sujeito, mantenha o verbo na forma básica, como em “Does she work here?”.',
+    exemplo: '“Do you live in Salvador?” significa “Você mora em Salvador?”. Para perguntar sobre Lucas, diga “Does Lucas live in Salvador?”. Na afirmativa, você diz “Lucas lives in Salvador”.',
+    pratica: 'Complete com Do ou Does. Depois responda em voz alta com uma frase curta.',
+    duvida: 'Quando uma pergunta começa com is ou are?',
+    dica: 'Quando o verbo principal é to be, coloque-o antes do sujeito. Compare “Is Ana a teacher?” (Ana é professora?) com “Does Ana teach English?” (Ana ensina inglês?).',
+    exercicios: [
+      ['___ you like music?', 'Do', 'Use do com you.'],
+      ['___ Marina study here?', 'Does', 'Marina equivale a she. Study fica na forma básica.'],
+      ['___ they play tennis?', 'Do', 'Use do com they.'],
+      ['___ the bus stop here?', 'Does', 'The bus equivale a it.'],
+      ['___ your friends speak English?', 'Do', 'Your friends é plural e equivale a they.'],
+    ],
+  },
+  {
+    slug: 'guias/in-on-at-tempo', idioma: 'en',
+    titulo: 'In, on e at para horários, dias e meses',
+    pergunta: 'Como usar in, on e at em inglês para marcar um compromisso?',
+    resposta: 'Use at com a hora, on com o dia ou a data e in com o mês ou o ano. “See you on Friday at six” significa “Até sexta às seis”.',
+    exemplo: '“The course starts in March. The first class is on March 8 at 9 a.m.” O curso começa em março. A primeira aula é no dia 8 de março às 9 da manhã.',
+    pratica: 'Complete com in, on ou at. Depois escreva o dia e a hora da sua próxima aula.',
+    duvida: 'Como dizer de manhã, à tarde e à noite?',
+    dica: 'Use in the morning, in the afternoon, in the evening e at night. Ao indicar uma manhã específica, diga “on Monday morning”. Com tomorrow, basta “See you tomorrow”.',
+    exercicios: [
+      ['The train leaves ___ 7 a.m.', 'at', 'Para uma hora exata, use at.'],
+      ['I study ___ Tuesdays.', 'on', 'Dias da semana pedem on.'],
+      ['My birthday is ___ May.', 'in', 'May indica apenas o mês.'],
+      ['We met ___ 2025.', 'in', 'Para o ano, use in.'],
+      ['The game is ___ Sunday afternoon.', 'on', 'O dia específico determina a escolha de on.'],
+    ],
+  },
+  {
+    slug: 'guias/como-falar-as-horas-em-ingles', idioma: 'en',
+    titulo: 'Horas em inglês com exemplos e exercícios',
+    pergunta: 'Como perguntar e falar as horas em inglês?',
+    resposta: 'Pergunte “What time is it?”. Para responder, diga “It’s” e leia primeiro a hora e depois os minutos. Para 8h20, diga “It’s eight twenty”. Para 8h em ponto, diga “It’s eight o’clock”.',
+    exemplo: 'Na recepção do hotel, pergunte “What time is breakfast?” (A que horas é o café da manhã?). Se ouvir “At seven thirty”, o café é às 7h30. Você também pode ouvir “half past seven” para o mesmo horário.',
+    pratica: 'Escreva as horas por extenso em inglês. Use o’clock nas horas exatas.',
+    duvida: 'Qual é a diferença entre quarter past e quarter to?',
+    dica: '“A quarter past six” significa 6h15, quinze minutos depois das seis. “A quarter to six” significa 5h45, quinze minutos antes das seis.',
+    exercicios: [
+      ['3h00', 'three o’clock', 'Use o’clock nas horas exatas.'],
+      ['4h05', 'four oh five', 'Leia o zero antes do cinco como oh.'],
+      ['6h15', 'six fifteen', 'Também vale a quarter past six.'],
+      ['9h30', 'nine thirty', 'Também vale half past nine.'],
+      ['11h45', 'eleven forty-five', 'Também vale a quarter to twelve.'],
+    ],
+  },
 ];
 
 const ruido = new Set('de em do da as os um no na ao eu me se ou es el la en the is in an to it of and you my are can como posso meu minha dos das por para qual quais uma que com pelo pra aprender estudar voce seu sua quero sozinho sozinha sobre posso aula aulas idioma idiomas'.split(' '));
 function termos(texto: string) {
   return [...new Set(texto.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+    .replace(/\bin[ ,/]+(?:e |ou )?on[ ,/]+(?:e |ou )?at\b/g, ' inonat ')
+    .replace(/\bdo[ ,/]+(?:e |ou )?does\b/g, ' dodoes ')
+    .replace(/\bto be\b/g, ' tobe ')
     .split(/[^\p{L}\p{N}]+/u).filter(t => t.length > 1 && !ruido.has(t)))];
 }
 const indice = guias.map(g => ({
-  g, titulo: termos(g.titulo + ' ' + g.pergunta), texto: termos([g.resposta,g.exemplo,g.pratica,g.duvida,g.dica].join(' ')),
+  g, titulo: termos(g.titulo + ' ' + g.pergunta + (g.exercicios ? ' exercícios inglês iniciantes pdf imprimir gabarito' : '')), texto: termos([g.resposta,g.exemplo,g.pratica,g.duvida,g.dica].join(' ')),
 }));
 
+const topicos = new Set(['inonat','dodoes','tobe']);
 export function recuperar(consulta: string, idioma?: LanguageCode) {
   const busca = termos(consulta.slice(0, 600));
   return indice.filter(doc => !idioma || doc.g.idioma === idioma)
     .map(doc => {
-      let score = 0;
+      const assunto = busca.some(t => topicos.has(t) && doc.titulo.includes(t));
+      let score = assunto ? 12 : 0;
       let matches = 0;
       for (const t of busca) {
         const peso = doc.titulo.includes(t) ? 3 : doc.texto.includes(t) ? 1 : 0;
@@ -164,7 +238,7 @@ export function recuperar(consulta: string, idioma?: LanguageCode) {
         const df = indice.filter(i => i.titulo.includes(t) || i.texto.includes(t)).length;
         score += peso * Math.log((indice.length + 1) / df);
       }
-      return { guia: doc.g, score: busca.length >= 3 && matches < 2 ? 0 : score };
+      return { guia: doc.g, score: busca.length >= 3 && matches < 2 && !assunto ? 0 : score };
     }).filter(hit => hit.score > 2).sort((a,b) => b.score - a.score).slice(0,3).map(hit => hit.guia);
 }
 

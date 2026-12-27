@@ -179,12 +179,17 @@ describe('NAidioma API Integration', () => {
     expect(map).not.toMatch(/en-(us|ca|au|nz)/i);
     const docs = (await get('/guias/base.json')).json();
     const full = (await get('/llms-full.txt')).body;
-    expect(docs.length).toBeGreaterThanOrEqual(14);
+    expect(docs.length).toBeGreaterThanOrEqual(18);
     expect(new Set(docs.map((d: {idioma: string}) => d.idioma)).size).toBe(8);
     for (const d of docs) {
       expect(map).toContain('<loc>' + d.url + '</loc>');
       expect(full).toContain(d.resposta);
       const page = await get('/' + d.slug + '/');
+      if(d.exercicios){
+        expect(page.body.match(/<details>/g)).toHaveLength(5);
+        expect(page.body).toContain('/ingles-iniciante.pdf');
+        expect(full).toContain(d.exercicios[0][0]);
+      }
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain('lang="pt-BR"');
       expect(page.body).toContain('application/ld+json');
@@ -314,7 +319,7 @@ describe('NAidioma API Integration', () => {
     });
     expect(summaryRes.statusCode).toBe(200);
     const summary = summaryRes.json();
-    expect(summary.guideStats).toHaveLength(14);
+    expect(summary.guideStats).toHaveLength(18);
     expect(summary.retention.map((r:{days:number})=>r.days)).toEqual([1,7]);
     expect(summary.experiments).toHaveLength(2);
     expect(summary.kpis.totalRegisteredUsers).toBeGreaterThanOrEqual(1);

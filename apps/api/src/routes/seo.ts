@@ -12,6 +12,7 @@ const link = (g: Guia) => `<a href="${path(g)}">${escape(g.titulo)}</a>`;
 const docs = guias.map(g => ({
   ...g, url: url(g), lang: 'pt-BR', country: 'BR',
 }));
+const caderno = '<p><a href="/ingles-iniciante.pdf" download>Baixar PDF com 20 exercícios e gabarito</a></p>';
 const css = `
 *{box-sizing:border-box}body{margin:0;background:#fffbf5;color:#322937;font:1.08rem/1.65 system-ui,sans-serif}
 main,header,footer{margin:auto;width:min(740px,90%)}header,footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:20px 0}
@@ -22,7 +23,7 @@ small{display:block;color:#146278;font-weight:750;margin-top:28px}p{margin:.7em 
 aside{padding:16px 22px;background:#e7f5f5;border-radius:18px;margin:24px 0}aside h2{margin:0}
 .cta,button{background:#a52250;color:white;border:none;border-bottom:4px solid #751438;border-radius:15px;display:inline-block;text-decoration:none;font:inherit;font-weight:750;padding:12px 20px;cursor:pointer}
 form{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}input{min-width:0;flex:1 1 220px;font:inherit;padding:11px;border-radius:12px;border:1px solid #987b85}
-li{margin:10px 0}footer{border-top:1px solid #e6d7c6;font-size:.88rem;margin-top:40px}
+details summary{cursor:pointer;color:#92224a;font-weight:700;padding:10px 0}details p{margin:0}ol li{border-bottom:1px solid #e6d7c6;padding:8px 0}li{margin:10px 0}footer{border-top:1px solid #e6d7c6;font-size:.88rem;margin-top:40px}
 `;
 
 function render(g?: Guia, consulta?: string) {
@@ -55,10 +56,12 @@ function render(g?: Guia, consulta?: string) {
 <h1>${escape(g?.pergunta ?? 'O que você quer aprender hoje?')}</h1><p>${escape(resumo)}</p>
 ${g ? `<aside><h2>Na prática</h2><p>${escape(g.exemplo)}</p></aside>
 <h2>Experimente agora</h2><p>${escape(g.pratica)}</p>
+${g.exercicios ? '<ol>'+g.exercicios.map(([q,a,why],i)=>'<li>'+escape(q)+'<details><summary>Conferir resposta '+(i+1)+'</summary><p><strong>'+escape(a)+'</strong> · '+escape(why)+'</p></details></li>').join('')+'</ol>'+caderno : ''}
 <a class="cta" href="/?idioma=${g.idioma}&amp;utm_source=guias_br&amp;utm_campaign=${g.slug.split('/').pop()}">Estudar ${escape(idioma!)} grátis →</a>
 <p>Crie sua conta para salvar o progresso.</p>
 <h2>${escape(g.duvida)}</h2><p>${escape(g.dica)}</p>` :
-`<form action="/guias/" method="get"><input type="search" name="q" maxlength="140" required aria-label="Buscar nos guias" placeholder="Ex. inglês para viagem" value="${escape(consulta ?? '')}"><button>Buscar</button></form>
+`<h2>Inglês para iniciantes</h2><p>Pratique o verbo to be, perguntas com do e does, preposições e horas. O gabarito comentado fica na última página.</p>${caderno}
+<form action="/guias/" method="get"><input type="search" name="q" maxlength="140" required aria-label="Buscar nos guias" placeholder="Ex. inglês para viagem" value="${escape(consulta ?? '')}"><button>Buscar</button></form>
 ${consulta ? hits.length ? hits.map(h => `<aside><h2>${escape(h.pergunta)}</h2><p>${escape(h.resposta)}</p>${link(h)}</aside>`).join('') : '<p>Nenhum guia encontrado. Tente um idioma ou uma situação da lista.</p>' : ''}`}
 <h2>${g ? 'Continue praticando' : 'Guias por assunto'}</h2>
 <ul>${relacionados.map(r => '<li>'+link(r)+'</li>').join('')}</ul>
@@ -77,7 +80,7 @@ ${paths.map(p => '<url><loc>'+escape(origin+p)+'</loc></url>').join('\n')}
     '> Guias gratuitos de idiomas para brasileiros. Idioma editorial pt-BR.',
     '[Aplicativo]('+origin+'/)', '[Guias]('+origin+'/guias/)', '[Base pública JSON]('+origin+'/guias/base.json)',
     ...docs.map(d => ['## ['+d.pergunta+']('+d.url+')', d.resposta,
-      ...(full ? [d.exemplo,d.pratica,d.duvida,d.dica] : [])].join('\n\n'))].join('\n\n');
+      ...(full ? [d.exemplo,d.pratica,d.duvida,d.dica,...(d.exercicios??[]).map(row=>row.join(' · '))] : [])].join('\n\n'))].join('\n\n');
   for (const [file, body] of Object.entries({
     'robots.txt':robots, 'sitemap.xml':sitemap, 'llms.txt':llms(false), 'llms-full.txt':llms(true),
   })) {

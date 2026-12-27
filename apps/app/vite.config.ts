@@ -71,6 +71,7 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [
+          /^\/ingles-iniciante\.pdf(?:\?|$)/,
           /^\/api\//,
           /^\/dashboard(?:\/|$)/,
           /^\/robots\.txt$/,
